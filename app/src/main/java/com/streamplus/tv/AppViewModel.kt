@@ -59,7 +59,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val games = followedLeagues.flatMap { league ->
                 runCatching { espn.scoreboard(league) }.getOrDefault(emptyList())
             }
-            _state.update { it.copy(games = games.sortedByDescending { g -> g.isLive }) }
+            _state.update { it.copy(games = games.sortedBy { g ->
+                when (g.state) {
+                    "in" -> 0
+                    "pre" -> 1
+                    else -> 2
+                }
+            }) }
         }
     }
 

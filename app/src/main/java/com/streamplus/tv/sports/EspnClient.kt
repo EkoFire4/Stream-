@@ -1,5 +1,8 @@
 package com.streamplus.tv.sports
 
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -25,8 +28,24 @@ data class Game(
     val awayScore: String?,
     val state: String,
     val detail: String,
+    val homeLogo: String? = null,
+    val awayLogo: String? = null,
+    val kickoff: String = "",
 ) {
     val isLive: Boolean get() = state == "in"
+}
+
+private fun kickoffLabel(iso: String): String {
+    val patterns = listOf("yyyy-MM-dd'T'HH:mm'Z'", "yyyy-MM-dd'T'HH:mm:ss'Z'")
+    for (pattern in patterns) {
+        val parsed = runCatching {
+            SimpleDateFormat(pattern, Locale.US)
+                .apply { timeZone = TimeZone.getTimeZone("UTC") }
+                .parse(iso)
+        }.getOrNull() ?: continue
+        return SimpleDateFormat("EEE HH:mm", Locale.getDefault()).format(parsed)
+    }
+    return ""
 }
 
 /**
@@ -61,6 +80,9 @@ class EspnClient(private val http: OkHttpClient) {
             awayScore = away.score,
             state = status.type.state,
             detail = status.type.shortDetail,
+            homeLogo = home.team.logo,
+            awayLogo = away.team.logo,
+            kickoff = kickoffLabel(date),
         )
     }
 }
@@ -97,4 +119,7 @@ private data class CompetitorDto(
 )
 
 @Serializable
-private data class TeamDto(val displayName: String = "")
+private data class TeamDto(
+    val displayName: String = "",
+    val logo: String? = null,
+)
