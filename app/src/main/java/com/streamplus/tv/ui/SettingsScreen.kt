@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.streamplus.tv.UiState
 import com.streamplus.tv.data.AppSettings
+import com.streamplus.tv.iptv.StalkerAccount
 import com.streamplus.tv.sports.League
 
 @Composable
@@ -46,6 +47,9 @@ fun SettingsScreen(
     var saved by remember { mutableStateOf(false) }
     var newAddon by remember { mutableStateOf("") }
     var newPlaylist by remember { mutableStateOf("") }
+    var newPortal by remember { mutableStateOf("") }
+    var newMac by remember { mutableStateOf("") }
+    var portalError by remember { mutableStateOf<String?>(null) }
     var addonMessage by remember { mutableStateOf<String?>(null) }
 
     fun withTeams(d: AppSettings): AppSettings =
@@ -137,6 +141,54 @@ fun SettingsScreen(
                             onSave(withTeams(draft.copy(extraPlaylists = draft.extraPlaylists + url)))
                         }
                         newPlaylist = ""
+                    },
+                )
+            }
+        }
+
+        item(key = "stalker") {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                SectionTitle("Stalker portals")
+                Text(
+                    "For a portal and MAC address your provider registered to you. Channels join the rest of your channels.",
+                    color = Palette.TextSecondary,
+                    fontSize = 15.sp,
+                )
+                draft.stalkerPortals.forEach { line ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            line,
+                            color = Palette.TextPrimary,
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Pill("Remove", onClick = { onSave(withTeams(draft.copy(stalkerPortals = draft.stalkerPortals - line))) })
+                    }
+                }
+                SettingsField("Portal address", "http://portal.example.com/c/", newPortal) { newPortal = it }
+                SettingsField("MAC address", "00:1A:79:12:34:56", newMac) { newMac = it }
+                portalError?.let { Text(it, color = Palette.Live, fontSize = 14.sp) }
+                Pill(
+                    "Add portal",
+                    onClick = {
+                        val account = StalkerAccount.parse("${newPortal.trim()} ${newMac.trim()}")
+                        if (account == null) {
+                            portalError = "Enter a full web address and a MAC like 00:1A:79:12:34:56."
+                        } else {
+                            portalError = null
+                            val line = account.toLine()
+                            if (line !in draft.stalkerPortals) {
+                                onSave(withTeams(draft.copy(stalkerPortals = draft.stalkerPortals + line)))
+                            }
+                            newPortal = ""
+                            newMac = ""
+                        }
                     },
                 )
             }
