@@ -91,6 +91,7 @@ class MainActivity : ComponentActivity() {
                         onLinkResult = viewModel::reportLink,
                         resolve = viewModel::resolveStream,
                         autoFailover = state.settings.autoFailover,
+                        autoRestart = state.settings.autoRestart,
                         stallSeconds = state.settings.stallSeconds,
                         bufferSeconds = state.settings.bufferSeconds,
                         startPositionMs = remember(channel.url) { viewModel.resumePosition(channel.url) },
@@ -111,7 +112,17 @@ class MainActivity : ComponentActivity() {
                     BackHandler(enabled = screen != Screen.Home) { screen = Screen.Home }
 
                     val playGame: (Game) -> Unit = { game ->
-                        state.matches[game.key]?.firstOrNull()?.let { playing = it.channel }
+                        val found = state.matches[game.key].orEmpty()
+                        val best = found.firstOrNull()
+                        if (best != null) {
+                            // Other matching channels become backups if this one drops.
+                            playingAlternates = found.drop(1).map { it.channel }
+                            playing = best.channel
+                        } else {
+                            // No channel found: say so and show the match instead of doing nothing.
+                            Toast.makeText(this@MainActivity, "No channel found for this game. Opening the match centre.", Toast.LENGTH_SHORT).show()
+                            matchGame = game
+                        }
                     }
                     val openSettings = { screen = Screen.Settings }
                     val openMatch: (Game) -> Unit = { matchGame = it }
@@ -143,6 +154,7 @@ class MainActivity : ComponentActivity() {
                                     onPlayGame = playGame,
                                     onDismissHistory = viewModel::dismissHistory,
                                     onOpenGuide = { screen = Screen.LiveTv },
+                                    onOpenTitle = openTitle,
                                     onRefresh = viewModel::refreshAll,
                                     onOpenSettings = openSettings,
                                 )

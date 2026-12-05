@@ -40,6 +40,7 @@ import androidx.tv.material3.Text
 import com.streamplus.tv.iptv.Channel
 import com.streamplus.tv.iptv.StalkerLink
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Plays [channel]. When it errors, or sits buffering for [stallSeconds], it moves
@@ -60,11 +61,15 @@ fun PlayerScreen(
     onProgress: (positionMs: Long, durationMs: Long) -> Unit = { _, _ -> },
     audioLanguage: String = "",
     subtitleLanguage: String = "",
+    autoRestart: Boolean = true,
 ) {
     val context = LocalContext.current
     val player = remember {
+        // Short timeouts so a dead connection is noticed quickly instead of hanging.
         val dataSource = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(8_000)
+            .setReadTimeoutMs(10_000)
             .setUserAgent("Stream+/0.1")
         val bufferMs = bufferSeconds * 1000
         ExoPlayer.Builder(context)
@@ -73,7 +78,11 @@ fun PlayerScreen(
                     .setBufferDurationsMs(bufferMs, bufferMs * 2, 2_500, 5_000)
                     .build(),
             )
-            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
+            .setMediaSourceFactory(
+                DefaultMediaSourceFactory(dataSource)
+                    // Retry failed segment and playlist loads a few times before reporting an error.
+                    .setLoadErrorHandlingPolicy(androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(6)),
+            )
             .build()
             .also { exo ->
                 exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().apply {
@@ -93,14 +102,45 @@ fun PlayerScreen(
     var error by remember(channel.url) { mutableStateOf<String?>(null) }
     var notice by remember(channel.url) { mutableStateOf<String?>(null) }
     var showTitle by remember(channel.url) { mutableStateOf(true) }
+    var lastPosition by remember(channel.url) { mutableStateOf(0L) }
+
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var sameFailures by remember(channel.url) { mutableIntStateOf(0) }
+    var totalFailures by remember(channel.url) { mutableIntStateOf(0) }
+    var retryTick by remember(channel.url) { mutableIntStateOf(0) }
 
     val failOver: () -> Unit = {
-        onLinkResult(current, false)
-        if (autoFailover && index + 1 < links.size) {
-            notice = "Trying another link (${index + 2} of ${links.size})"
-            index += 1
-        } else {
-            error = "This channel isn't playing right now. Press Back to pick another."
+        val step = com.streamplus.tv.playback.Reconnect.next(
+            live = channel.live,
+            restartEnabled = autoRestart,
+            failoverEnabled = autoFailover,
+            sameLinkFailures = sameFailures,
+            totalFailures = totalFailures,
+            linkIndex = index,
+            linkCount = links.size,
+        )
+        when (step) {
+            com.streamplus.tv.playback.Reconnect.Step.RetrySame -> {
+                sameFailures += 1
+                totalFailures += 1
+                notice = "Stream dropped. Reconnecting…"
+                val wait = com.streamplus.tv.playback.Reconnect.delayMs(sameFailures - 1)
+                scope.launch {
+                    delay(wait)
+                    retryTick += 1
+                }
+            }
+            com.streamplus.tv.playback.Reconnect.Step.NextLink -> {
+                onLinkResult(current, false)
+                sameFailures = 0
+                totalFailures += 1
+                notice = "Trying another link (${com.streamplus.tv.playback.Reconnect.nextIndex(index, links.size) + 1} of ${links.size})"
+                index = com.streamplus.tv.playback.Reconnect.nextIndex(index, links.size)
+            }
+            com.streamplus.tv.playback.Reconnect.Step.GiveUp -> {
+                onLinkResult(current, false)
+                error = "This channel isn't playing right now. Press Back to pick another."
+            }
         }
     }
 
@@ -113,7 +153,7 @@ fun PlayerScreen(
             if (link == null) failOver() else resolved = link
         }
     }
-    DisposableEffect(resolved) {
+    DisposableEffect(resolved, retryTick) {
         val playUrl = resolved ?: return@DisposableEffect onDispose { }
         val listener = object : Player.Listener {
             override fun onPlayerError(e: PlaybackException) {
@@ -125,12 +165,22 @@ fun PlayerScreen(
                 if (playbackState == Player.STATE_READY) {
                     error = null
                     notice = null
+                    sameFailures = 0
+                    totalFailures = 0
                     onLinkResult(current, true)
                 }
+                // A live stream should never finish: the connection was cut.
+                if (playbackState == Player.STATE_ENDED && channel.live) failOver()
             }
         }
         player.addListener(listener)
-        player.setMediaItem(MediaItem.fromUri(playUrl), if (!channel.live && index == 0) startPositionMs else 0L)
+        val resumeAt = when {
+            channel.live -> 0L
+            retryTick > 0 -> lastPosition
+            index == 0 -> startPositionMs
+            else -> 0L
+        }
+        player.setMediaItem(MediaItem.fromUri(playUrl), resumeAt)
         player.prepare()
         player.playWhenReady = true
         onDispose {
@@ -158,6 +208,26 @@ fun PlayerScreen(
         if (buffering) {
             delay(stallSeconds * 1000L)
             failOver()
+        }
+    }
+    // Picture frozen while the player claims to be playing: restart it.
+    LaunchedEffect(current.url, retryTick) {
+        var last = -1L
+        var frozenFor = 0
+        while (true) {
+            delay(2_000)
+            if (player.playbackState == Player.STATE_READY && player.playWhenReady) {
+                val position = player.currentPosition
+                if (!channel.live) lastPosition = position
+                if (position == last) frozenFor += 1 else frozenFor = 0
+                last = position
+                if (channel.live && frozenFor >= 4) {
+                    frozenFor = 0
+                    failOver()
+                }
+            } else {
+                frozenFor = 0
+            }
         }
     }
     LaunchedEffect(channel.url) {

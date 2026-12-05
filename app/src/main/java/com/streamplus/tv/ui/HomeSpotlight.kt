@@ -138,7 +138,14 @@ fun SpotlightBackdrop(slide: Spotlight?, modifier: Modifier = Modifier) {
 
 /** The big text block over the backdrop: kicker, title, a short line, and a watch button when possible. */
 @Composable
-fun SpotlightInfo(slide: Spotlight?, onTv: Boolean, onWatch: () -> Unit, modifier: Modifier = Modifier) {
+fun SpotlightInfo(
+    slide: Spotlight?,
+    onTv: Boolean,
+    onWatch: () -> Unit,
+    modifier: Modifier = Modifier,
+    onOpenFilm: (Title) -> Unit = {},
+) {
+    val openMatch = LocalOpenMatch.current
     Column(
         modifier = modifier.fillMaxWidth(0.55f),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -152,7 +159,11 @@ fun SpotlightInfo(slide: Spotlight?, onTv: Boolean, onWatch: () -> Unit, modifie
                 }
                 Text(g.title, color = Palette.TextPrimary, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text("${g.awayScore ?: "0"}  -  ${g.homeScore ?: "0"}   ${g.detail}", color = Palette.TextSecondary, fontSize = 18.sp)
-                if (onTv) Pill("Watch live", onClick = onWatch, primary = true)
+                if (onTv) {
+                    Pill("Watch live", onClick = onWatch, primary = true)
+                } else {
+                    Pill("Match centre", onClick = { openMatch(g) }, primary = true)
+                }
             }
             is Spotlight.Film -> {
                 val t = slide.title
@@ -164,6 +175,7 @@ fun SpotlightInfo(slide: Spotlight?, onTv: Boolean, onWatch: () -> Unit, modifie
                     fontSize = 16.sp,
                 )
                 Text(t.overview, color = Palette.TextSecondary, fontSize = 16.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Pill("Watch now", onClick = { onOpenFilm(t) }, primary = true)
             }
             null -> {
                 Text("Welcome to Sportiva", color = Palette.TextPrimary, fontSize = 40.sp, fontWeight = FontWeight.Bold)
