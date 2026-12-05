@@ -48,6 +48,7 @@ class PairingServer(
         return old.copy(
             playlistUrl = value("playlist")?.trim() ?: old.playlistUrl,
             extraPlaylists = lines("playlists_extra") ?: old.extraPlaylists,
+            stalkerPortals = lines("stalker_portals") ?: old.stalkerPortals,
             epgUrl = value("epg")?.trim() ?: old.epgUrl,
             tmdbKey = value("tmdb")?.trim() ?: old.tmdbKey,
             favoriteTeams = value("teams")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }
@@ -94,6 +95,8 @@ class PairingServer(
             <input type="url" name="playlist" value="${esc(s.playlistUrl)}" placeholder="https://example.com/playlist.m3u">
             <label>More playlist links, one per line</label>
             <textarea name="playlists_extra" placeholder="https://example.com/another.m3u">${esc(s.extraPlaylists.joinToString("\n"))}</textarea>
+            <label>Stalker portals, one per line: portal address, a space, then your MAC</label>
+            <textarea name="stalker_portals" placeholder="http://portal.example.com/c/ 00:1A:79:12:34:56">${esc(s.stalkerPortals.joinToString("\n"))}</textarea>
             <label>Guide (XMLTV) URL</label>
             <input type="url" name="epg" value="${esc(s.epgUrl)}" placeholder="https://example.com/guide.xml">
             <label>TMDB API key (movies and series)</label>

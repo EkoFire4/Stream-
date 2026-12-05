@@ -38,6 +38,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
 import com.streamplus.tv.iptv.Channel
+import com.streamplus.tv.iptv.StalkerLink
 import kotlinx.coroutines.delay
 
 private const val STALL_LIMIT_MS = 15_000L
@@ -53,6 +54,7 @@ fun PlayerScreen(
     onBack: () -> Unit,
     candidates: List<Channel> = listOf(channel),
     onLinkResult: (Channel, Boolean) -> Unit = { _, _ -> },
+    resolve: suspend (String) -> String = { it },
 ) {
     val context = LocalContext.current
     val player = remember {
@@ -81,7 +83,17 @@ fun PlayerScreen(
         }
     }
 
-    DisposableEffect(current.url) {
+    var resolved by remember(current.url) {
+        mutableStateOf<String?>(if (StalkerLink.isStalker(current.url)) null else current.url)
+    }
+    LaunchedEffect(current.url) {
+        if (resolved == null) {
+            val link = runCatching { resolve(current.url) }.getOrNull()
+            if (link == null) failOver() else resolved = link
+        }
+    }
+    DisposableEffect(resolved) {
+        val playUrl = resolved ?: return@DisposableEffect onDispose { }
         val listener = object : Player.Listener {
             override fun onPlayerError(e: PlaybackException) {
                 failOver()
@@ -97,7 +109,7 @@ fun PlayerScreen(
             }
         }
         player.addListener(listener)
-        player.setMediaItem(MediaItem.fromUri(current.url))
+        player.setMediaItem(MediaItem.fromUri(playUrl))
         player.prepare()
         player.playWhenReady = true
         onDispose {

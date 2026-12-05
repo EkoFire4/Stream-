@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
                         onBack = { playing = null },
                         candidates = candidates,
                         onLinkResult = viewModel::reportLink,
+                        resolve = viewModel::resolveStream,
                     )
                 } else if (item != null) {
                     AddonDetailScreen(

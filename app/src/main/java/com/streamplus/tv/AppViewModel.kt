@@ -18,6 +18,8 @@ import com.streamplus.tv.iptv.Channel
 import com.streamplus.tv.iptv.ChannelLinks
 import com.streamplus.tv.iptv.M3uParser
 import com.streamplus.tv.iptv.Playlists
+import com.streamplus.tv.iptv.StalkerAccount
+import com.streamplus.tv.iptv.StalkerClient
 import com.streamplus.tv.iptv.StreamHealth
 import com.streamplus.tv.media.Title
 import com.streamplus.tv.pairing.PairingServer
@@ -76,6 +78,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val espn = EspnClient(http)
     private val trailerCache = ConcurrentHashMap<String, String>()
     private val streamHealth = StreamHealth()
+    private val stalker = StalkerClient(http)
 
     private val _state = MutableStateFlow(UiState(settings = store.load()))
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -135,7 +138,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         store.save(new)
         _state.update { it.copy(settings = new) }
         if (new.leagues != old.leagues) loadGames()
-        if (Playlists.urls(new.playlistUrl, new.extraPlaylists) != Playlists.urls(old.playlistUrl, old.extraPlaylists)) loadChannels()
+        if (Playlists.urls(new.playlistUrl, new.extraPlaylists) != Playlists.urls(old.playlistUrl, old.extraPlaylists) ||
+            new.stalkerPortals != old.stalkerPortals
+        ) loadChannels()
         if (new.epgUrl != old.epgUrl) loadEpg()
         if (new.tmdbKey != old.tmdbKey) loadCinema()
         if (new.addons != old.addons) loadAddons()
@@ -279,13 +284,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun loadChannels() {
         val settings = _state.value.settings
         val urls = Playlists.urls(settings.playlistUrl, settings.extraPlaylists)
-        if (urls.isEmpty()) {
+        val accounts = settings.stalkerPortals.mapNotNull { StalkerAccount.parse(it) }
+        if (urls.isEmpty() && accounts.isEmpty()) {
             _state.update { it.copy(channels = emptyList(), message = null) }
             recomputeMatches()
             return
         }
         viewModelScope.launch {
-            val results = urls.map { url ->
+            val results = (urls.map { url ->
                 async(Dispatchers.IO) {
                     runCatching {
                         http.newCall(Request.Builder().url(url).build()).execute().use { response ->
@@ -294,7 +300,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     }
                 }
-            }.awaitAll()
+            } + accounts.map { account ->
+                async(Dispatchers.IO) { runCatching { stalker.channels(account) } }
+            }).awaitAll()
             val channels = Playlists.merge(results.mapNotNull { it.getOrNull() })
             val failed = results.filter { it.isFailure }
             val message = when {
@@ -317,6 +325,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * the same channel from the loaded playlists. Anything that isn't a playlist
      * channel (for example an addon stream) is played on its own.
      */
+    /** Turns portal channel addresses into playable links; other addresses pass through. */
+    suspend fun resolveStream(url: String): String = stalker.resolve(url)
+
     fun candidatesFor(channel: Channel): List<Channel> {
         val all = _state.value.channels
         if (all.none { it.url == channel.url }) return listOf(channel)
