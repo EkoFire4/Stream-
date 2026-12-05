@@ -222,7 +222,7 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsField(label: String, hint: String, value: String, onChange: (String) -> Unit) {
+internal fun SettingsField(label: String, hint: String, value: String, onChange: (String) -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(12.dp)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
