@@ -14,7 +14,14 @@ import kotlinx.serialization.json.intOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
-data class AddonCatalog(val type: String, val id: String, val name: String)
+/** One catalogue an addon offers. [extraName] and [extraValue] pick one option, for example genre=Action. */
+data class AddonCatalog(
+    val type: String,
+    val id: String,
+    val name: String,
+    val extraName: String? = null,
+    val extraValue: String? = null,
+)
 
 data class AddonManifest(
     val base: String,
@@ -37,7 +44,15 @@ data class AddonItem(
     val addonBase: String,
 )
 
-data class AddonRow(val title: String, val items: List<AddonItem>)
+/** A row of titles. [key], [base] and [catalog] say where it came from so more pages can be fetched. */
+data class AddonRow(
+    val title: String,
+    val items: List<AddonItem>,
+    val key: String = title,
+    val base: String = "",
+    val catalog: AddonCatalog? = null,
+    val hasMore: Boolean = false,
+)
 
 data class Episode(val id: String, val season: Int, val number: Int, val title: String)
 
@@ -57,6 +72,18 @@ data class AddonStream(
 data class StreamResult(val streams: List<AddonStream>, val skipped: Int)
 
 object AddonUrls {
+    private fun enc(v: String) = java.net.URLEncoder.encode(v, "UTF-8").replace("+", "%20")
+
+    /** The address of one page of a catalogue. [skip] is how many titles to skip, 0 for the first page. */
+    fun catalog(base: String, c: AddonCatalog, skip: Int = 0): String {
+        val extras = buildList {
+            if (c.extraName != null && c.extraValue != null) add("${enc(c.extraName)}=${enc(c.extraValue)}")
+            if (skip > 0) add("skip=$skip")
+        }
+        val tail = if (extras.isEmpty()) "" else "/" + extras.joinToString("&")
+        return "$base/catalog/${c.type}/${enc(c.id)}$tail.json"
+    }
+
     /** Turns whatever the person pasted into the addon's base address. */
     fun base(raw: String): String {
         var url = raw.trim()
@@ -117,25 +144,25 @@ class StremioClient(private val http: OkHttpClient) {
             }
         }
 
-        val catalogs = (obj["catalogs"] as? JsonArray)?.mapNotNull { element ->
-            val c = element as? JsonObject ?: return@mapNotNull null
-            val type = c["type"].str() ?: return@mapNotNull null
-            val id = c["id"].str() ?: return@mapNotNull null
-            val requiresExtra = (c["extra"] as? JsonArray)?.any {
-                ((it as? JsonObject)?.get("isRequired") as? JsonPrimitive)?.booleanOrNull == true
-            } == true || (c["extraRequired"] as? JsonArray)?.isNotEmpty() == true
-            if (requiresExtra) null else AddonCatalog(type, id, c["name"].str() ?: id)
-        }.orEmpty()
+        val catalogs = AddonCatalogs.fromJson(obj["catalogs"] as? JsonArray)
 
         return AddonManifest(base, name, catalogs, provides, streamTypes, prefixes)
     }
 
-    suspend fun catalog(manifest: AddonManifest, catalog: AddonCatalog): AddonRow {
-        val obj = get("${manifest.base}/catalog/${catalog.type}/${Uri.encode(catalog.id)}.json")
+    suspend fun catalog(manifest: AddonManifest, catalog: AddonCatalog, skip: Int = 0): AddonRow {
+        val obj = get(AddonUrls.catalog(manifest.base, catalog, skip))
         val items = (obj["metas"] as? JsonArray)?.mapNotNull { element ->
             (element as? JsonObject)?.toItem(manifest.base, catalog.type)
         }.orEmpty()
-        return AddonRow("${manifest.name}  ·  ${catalog.name}", items)
+        val title = "${manifest.name}  ·  ${catalog.name}"
+        return AddonRow(
+            title = title,
+            items = items,
+            key = "${manifest.base}|${catalog.type}|${catalog.id}|${catalog.extraValue.orEmpty()}",
+            base = manifest.base,
+            catalog = catalog,
+            hasMore = items.isNotEmpty(),
+        )
     }
 
     suspend fun episodes(item: AddonItem): List<Episode> {
@@ -186,4 +213,30 @@ class StremioClient(private val http: OkHttpClient) {
             addonBase = base,
         )
     }
+}
+
+/** Works out every catalogue an addon offers, including ones that need a choice such as a genre. */
+object AddonCatalogs {
+    /** Most options of one catalogue turned into rows of their own, so a long genre list can't flood the screen. */
+    const val MAX_OPTIONS = 12
+
+    fun fromJson(array: JsonArray?, maxOptions: Int = MAX_OPTIONS): List<AddonCatalog> =
+        array.orEmpty().flatMap { element ->
+            val c = element as? JsonObject ?: return@flatMap emptyList()
+            val type = c["type"].str() ?: return@flatMap emptyList()
+            val id = c["id"].str() ?: return@flatMap emptyList()
+            val name = c["name"].str() ?: id
+            val extras = (c["extra"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+            val required = extras.filter { (it["isRequired"] as? JsonPrimitive)?.booleanOrNull == true }
+            val legacyRequired = (c["extraRequired"] as? JsonArray).orEmpty().isNotEmpty()
+            when {
+                required.isEmpty() && !legacyRequired -> listOf(AddonCatalog(type, id, name))
+                // One required choice with a list of options: one row per option. Search style catalogues have no options and stay out.
+                required.size == 1 && (required[0]["options"] as? JsonArray).orEmpty().isNotEmpty() -> {
+                    val extraName = required[0]["name"].str() ?: return@flatMap emptyList()
+                    required[0]["options"].strings().take(maxOptions).map { AddonCatalog(type, id, "$name · $it", extraName, it) }
+                }
+                else -> emptyList()
+            }
+        }
 }

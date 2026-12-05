@@ -333,6 +333,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private val loadingMore = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /** Fetches the next page of one catalogue row and adds it to the end. Safe to call again while one is running. */
+    fun loadMoreRow(row: AddonRow) {
+        val catalog = row.catalog ?: return
+        if (!row.hasMore || row.items.size >= MAX_ROW_ITEMS || !loadingMore.add(row.key)) return
+        val manifest = manifests.firstOrNull { it.base == row.base } ?: run { loadingMore.remove(row.key); return }
+        viewModelScope.launch {
+            val page = runCatching { StremioClient(http).catalog(manifest, catalog, skip = row.items.size) }.getOrNull()
+            _state.update { st ->
+                st.copy(
+                    addonRows = st.addonRows.map { r ->
+                        if (r.key != row.key) {
+                            r
+                        } else {
+                            val known = r.items.mapTo(HashSet()) { it.id }
+                            val fresh = page?.items.orEmpty().filter { known.add(it.id) }
+                            r.copy(items = r.items + fresh, hasMore = fresh.isNotEmpty())
+                        }
+                    },
+                )
+            }
+            loadingMore.remove(row.key)
+        }
+    }
+
     private fun loadAddons() {
         val urls = _state.value.settings.addons
         if (urls.isEmpty()) {
@@ -348,13 +374,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             manifests = loaded.mapNotNull { it.getOrNull() }
             val failed = loaded.count { it.isFailure }
-            val rows = coroutineScope {
-                manifests.flatMap { m ->
-                    m.catalogs.take(10).map { c ->
-                        async { runCatching { client.catalog(m, c) }.getOrNull() }
+            // Every catalogue of every addon, a few at a time. Rows appear as they arrive instead of all at once.
+            val wanted = manifests.flatMap { m -> m.catalogs.map { c -> m to c } }
+            val slots = arrayOfNulls<AddonRow>(wanted.size)
+            val gate = kotlinx.coroutines.sync.Semaphore(8)
+            coroutineScope {
+                wanted.mapIndexed { i, (m, c) ->
+                    async {
+                        gate.withPermit {
+                            val row = runCatching { client.catalog(m, c) }.getOrNull()
+                            synchronized(slots) {
+                                slots[i] = row
+                                val rows = slots.filterNotNull().filter { it.items.isNotEmpty() }
+                                _state.update { it.copy(addonRows = rows) }
+                            }
+                        }
                     }
-                }.awaitAll().filterNotNull().filter { it.items.isNotEmpty() }
+                }.awaitAll()
             }
+            val rows = synchronized(slots) { slots.filterNotNull().filter { it.items.isNotEmpty() } }
             _state.update {
                 it.copy(
                     addonRows = rows,
@@ -808,6 +846,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
 private const val HISTORY_PREFS = "watch_history"
 private const val HISTORY_KEY = "data"
+private const val MAX_ROW_ITEMS = 1000
 private const val HEALTH_PREFS = "stream_health"
 private const val HEALTH_KEY = "data"
 
