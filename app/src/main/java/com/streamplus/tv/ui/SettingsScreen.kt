@@ -48,7 +48,11 @@ fun SettingsScreen(
     checkXtream: suspend (String) -> XtreamStatus? = { null },
     onOpenRecordings: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
+    onSetPin: (String?) -> Unit = {},
 ) {
+    // 0 none, 1 check current PIN to change, 2 check current PIN to remove, 3 choose, 4 repeat
+    var pinStep by remember { mutableStateOf(0) }
+    var firstPin by remember { mutableStateOf("") }
     var draft by remember(state.settings) { mutableStateOf(state.settings) }
     var teams by remember(state.settings) { mutableStateOf(state.settings.favoriteTeams.joinToString(", ")) }
     var saved by remember { mutableStateOf(false) }
@@ -65,6 +69,22 @@ fun SettingsScreen(
 
     fun withTeams(d: AppSettings): AppSettings =
         d.copy(favoriteTeams = teams.split(',').map { it.trim() }.filter { it.isNotEmpty() })
+
+    if (pinStep != 0) {
+        val s = state.settings
+        val check: (String) -> String? = { pin ->
+            if (!com.streamplus.tv.parental.Parental.verify(pin, s.parentalSalt, s.parentalPinHash)) "Wrong PIN" else null
+        }
+        when (pinStep) {
+            1 -> PinDialog("Enter your current PIN", onSubmit = { pin -> check(pin) ?: run { pinStep = 3; null } }, onCancel = { pinStep = 0 })
+            2 -> PinDialog("Enter your PIN to remove it", onSubmit = { pin -> check(pin) ?: run { onSetPin(null); pinStep = 0; null } }, onCancel = { pinStep = 0 })
+            3 -> PinDialog("Choose a PIN", onSubmit = { pin -> firstPin = pin; pinStep = 4; null }, onCancel = { pinStep = 0 })
+            else -> PinDialog("Repeat the PIN", onSubmit = { pin ->
+                if (pin == firstPin) { onSetPin(pin); firstPin = ""; pinStep = 0; null } else { pinStep = 3; "PINs did not match, try again" }
+            }, onCancel = { pinStep = 0; firstPin = "" })
+        }
+        return
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -360,6 +380,27 @@ fun SettingsScreen(
                 ChoiceRow("Remind me", SettingsOptions.alertLeadMinutes, draft.alertLeadMinutes, { "$it min before" }) { draft = draft.copy(alertLeadMinutes = it) }
 
                 SettingsField("MDBList key (optional, shows IMDb and Rotten Tomatoes scores)", "Your mdblist.com API key", draft.mdblistKey) { draft = draft.copy(mdblistKey = it) }
+
+                SectionTitle("Parental controls")
+                if (state.settings.parentalPinHash.isEmpty()) {
+                    Text("Set a PIN, then lock categories or channels from Live TV or the player options.", color = Palette.TextSecondary, fontSize = 14.sp)
+                    Pill("Set PIN", onClick = { pinStep = 3 })
+                } else {
+                    Text("PIN is on. Locked: ${state.settings.lockedGroups.size} categories, ${state.settings.lockedChannels.size} channels.", color = Palette.TextSecondary, fontSize = 14.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Pill("Change PIN", onClick = { pinStep = 1 })
+                        Pill("Remove PIN and locks", onClick = { pinStep = 2 })
+                    }
+                }
+                val hiddenN = com.streamplus.tv.iptv.ChannelOverrides.hiddenCount(state.settings.channelOverrides)
+                val renamedN = com.streamplus.tv.iptv.ChannelOverrides.renamedCount(state.settings.channelOverrides)
+                if (hiddenN > 0 || renamedN > 0) {
+                    Text("Your channel changes: $hiddenN hidden, $renamedN renamed.", color = Palette.TextSecondary, fontSize = 14.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (hiddenN > 0) Pill("Show hidden channels", onClick = { onSave(state.settings.copy(channelOverrides = com.streamplus.tv.iptv.ChannelOverrides.clearHidden(state.settings.channelOverrides))) })
+                        if (renamedN > 0) Pill("Reset names", onClick = { onSave(state.settings.copy(channelOverrides = com.streamplus.tv.iptv.ChannelOverrides.clearNames(state.settings.channelOverrides))) })
+                    }
+                }
 
                 SectionTitle("Recordings")
                 Pill("Open recordings", onClick = onOpenRecordings)

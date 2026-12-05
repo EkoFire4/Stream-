@@ -223,10 +223,52 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         loadAddons()
     }
 
+    private var lastMerged: List<Channel> = emptyList()
+
+    private fun presentChannels(merged: List<Channel>, settings: AppSettings, now: Long): List<Channel> {
+        val base = if (settings.hideDeadChannels) ChannelSafety.hideDead(merged, streamHealth, now) else merged
+        return com.streamplus.tv.iptv.ChannelOverrides.apply(base, settings.channelOverrides)
+    }
+
+    fun renameChannel(channel: Channel, name: String?) {
+        val s = _state.value.settings
+        saveSettings(s.copy(channelOverrides = com.streamplus.tv.iptv.ChannelOverrides.rename(s.channelOverrides, channel.url, name)))
+    }
+
+    fun hideChannel(channel: Channel) {
+        val s = _state.value.settings
+        saveSettings(s.copy(channelOverrides = com.streamplus.tv.iptv.ChannelOverrides.setHidden(s.channelOverrides, channel.url, true)))
+    }
+
+    fun toggleLockChannel(channel: Channel) {
+        val s = _state.value.settings
+        saveSettings(s.copy(lockedChannels = com.streamplus.tv.parental.Parental.toggle(s.lockedChannels, com.streamplus.tv.iptv.ChannelKey.of(channel.url))))
+    }
+
+    fun toggleLockGroup(group: String) {
+        val s = _state.value.settings
+        saveSettings(s.copy(lockedGroups = com.streamplus.tv.parental.Parental.toggle(s.lockedGroups, group)))
+    }
+
+    fun setPin(pin: String?) {
+        val s = _state.value.settings
+        if (pin == null) {
+            saveSettings(s.copy(parentalPinHash = "", parentalSalt = "", lockedGroups = emptyList(), lockedChannels = emptyList()))
+        } else {
+            val salt = com.streamplus.tv.parental.Parental.newSalt()
+            saveSettings(s.copy(parentalSalt = salt, parentalPinHash = com.streamplus.tv.parental.Parental.hash(pin, salt)))
+        }
+    }
+
     fun saveSettings(new: AppSettings) {
         val old = _state.value.settings
         store.save(new)
         _state.update { it.copy(settings = new) }
+        if (new.channelOverrides != old.channelOverrides && lastMerged.isNotEmpty()) {
+            val shown = presentChannels(lastMerged, new, System.currentTimeMillis())
+            _state.update { it.copy(channels = shown) }
+            recomputeMatches()
+        }
         if (new.leagues != old.leagues) loadGames()
         if (Playlists.urls(new.playlistUrl, new.extraPlaylists, new.xtreamLogins) !=
             Playlists.urls(old.playlistUrl, old.extraPlaylists, old.xtreamLogins) ||
@@ -693,11 +735,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }).awaitAll()
             val merged = Playlists.merge(results.mapNotNull { it.getOrNull() })
             val now = System.currentTimeMillis()
-            val channels = if (settings.hideDeadChannels) {
-                ChannelSafety.hideDead(merged, streamHealth, now)
-            } else {
-                merged
-            }
+            if (merged.isNotEmpty()) lastMerged = merged
+            val channels = presentChannels(merged, settings, now)
             val failed = results.filter { it.isFailure }
             val message = when {
                 failed.size == results.size ->

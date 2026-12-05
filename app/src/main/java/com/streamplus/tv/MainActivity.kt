@@ -64,6 +64,14 @@ class MainActivity : ComponentActivity() {
                 val flip = remember { com.streamplus.tv.playback.ChannelFlip() }
                 var flipTick by remember { mutableStateOf(0) }
                 var playingExtras by remember { mutableStateOf(com.streamplus.tv.playback.PlayExtras()) }
+                var unlockedAt by remember { mutableStateOf(0L) }
+                var pendingPin by remember { mutableStateOf<(() -> Unit)?>(null) }
+                var renaming by remember { mutableStateOf<Channel?>(null) }
+                val settingsNow = state.settings
+                val requirePin: (() -> Unit) -> Unit = { action ->
+                    if (settingsNow.parentalPinHash.isEmpty() || com.streamplus.tv.parental.Parental.sessionActive(unlockedAt, System.currentTimeMillis())) action()
+                    else pendingPin = action
+                }
                 var multiChannels by remember { mutableStateOf<List<Channel>>(emptyList()) }
                 var showMulti by remember { mutableStateOf(false) }
                 var detail by remember { mutableStateOf<AddonItem?>(null) }
@@ -85,8 +93,53 @@ class MainActivity : ComponentActivity() {
 
                 val channel = playing
                 val item = detail
+                val gated = channel != null && settingsNow.parentalPinHash.isNotEmpty() &&
+                    !com.streamplus.tv.parental.Parental.sessionActive(unlockedAt, System.currentTimeMillis()) &&
+                    com.streamplus.tv.parental.Parental.isLocked(channel, settingsNow.smartGroups, settingsNow.lockedGroups, settingsNow.lockedChannels)
                 if (!splashDone) {
                     SplashScreen(onFinished = { splashDone = true })
+                } else if (pendingPin != null) {
+                    com.streamplus.tv.ui.PinDialog(
+                        title = "Enter your PIN",
+                        onSubmit = { pin ->
+                            if (com.streamplus.tv.parental.Parental.verify(pin, settingsNow.parentalSalt, settingsNow.parentalPinHash)) {
+                                unlockedAt = System.currentTimeMillis()
+                                val action = pendingPin
+                                pendingPin = null
+                                action?.invoke()
+                                null
+                            } else "Wrong PIN"
+                        },
+                        onCancel = { pendingPin = null },
+                    )
+                } else if (gated) {
+                    com.streamplus.tv.ui.PinDialog(
+                        title = "This channel is locked",
+                        onSubmit = { pin ->
+                            if (com.streamplus.tv.parental.Parental.verify(pin, settingsNow.parentalSalt, settingsNow.parentalPinHash)) {
+                                unlockedAt = System.currentTimeMillis(); null
+                            } else "Wrong PIN"
+                        },
+                        onCancel = { playing = null; playingAlternates = emptyList() },
+                    )
+                } else if (renaming != null) {
+                    val target = renaming!!
+                    var newName by remember(target.url) { mutableStateOf(target.name) }
+                    androidx.compose.foundation.layout.Column(
+                        modifier = Modifier.fillMaxSize().padding(48.dp),
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp),
+                    ) {
+                        androidx.tv.material3.Text("Rename channel", color = Color.White, fontSize = androidx.compose.ui.unit.TextUnit(28f, androidx.compose.ui.unit.TextUnitType.Sp))
+                        com.streamplus.tv.ui.SettingsField("Name (leave empty to go back to the original)", target.name, newName) { newName = it }
+                        androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+                            com.streamplus.tv.ui.Pill("Save", primary = true, onClick = {
+                                viewModel.renameChannel(target, newName)
+                                if (playing?.url == target.url) playing = playing?.copy(name = newName.ifBlank { target.name })
+                                renaming = null
+                            })
+                            com.streamplus.tv.ui.Pill("Cancel", onClick = { renaming = null })
+                        }
+                    }
                 } else if (channel != null) {
                     val candidates = remember(channel.url) {
                         if (playingAlternates.isNotEmpty()) listOf(channel) + playingAlternates else viewModel.candidatesFor(channel)
@@ -101,10 +154,22 @@ class MainActivity : ComponentActivity() {
                             val now = System.currentTimeMillis()
                             val current = if (channel.live && info != null) state.epg?.nowNext(channel, now)?.first else null
                             val links = if (current != null && info != null) com.streamplus.tv.iptv.Xtream.catchupUrls(info, current, now, allowAiring = true) else emptyList()
+                            val tools = if (!channel.live) emptyList<Pair<String, () -> Unit>>() else buildList<Pair<String, () -> Unit>> {
+                                add("Rename channel" to { renaming = channel })
+                                add("Hide this channel" to { viewModel.hideChannel(channel); playing = null; playingAlternates = emptyList() })
+                                if (settingsNow.parentalPinHash.isNotEmpty()) {
+                                    val key = com.streamplus.tv.iptv.ChannelKey.of(channel.url)
+                                    val locked = key in settingsNow.lockedChannels
+                                    add((if (locked) "Unlock this channel" else "Lock this channel") to { requirePin { viewModel.toggleLockChannel(channel) } })
+                                    val group = com.streamplus.tv.parental.Parental.groupOf(channel, settingsNow.smartGroups)
+                                    val groupLocked = group in settingsNow.lockedGroups
+                                    add((if (groupLocked) "Unlock category: $group" else "Lock category: $group") to { requirePin { viewModel.toggleLockGroup(group) } })
+                                }
+                            }
                             if (links.isEmpty() || current == null) {
-                                emptyList<Pair<String, () -> Unit>>()
+                                tools
                             } else {
-                                listOf<Pair<String, () -> Unit>>("Start over: ${current.title}" to {
+                                tools + listOf<Pair<String, () -> Unit>>("Start over: ${current.title}" to {
                                     val start = links.mapIndexed { i, link ->
                                         Channel("catchup-$i-${current.start}-${channel.id}", "${channel.name}: ${current.title}", link, null, channel.logo, live = false)
                                     }
@@ -223,6 +288,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenSettings = openSettings,
                                     onToggleFavorite = viewModel::toggleFavorite,
                                     onSettingsChange = viewModel::saveSettings,
+                                    requirePin = requirePin,
                                     onRecord = { channel, p -> viewModel.scheduleRecording(channel, p.title, p.start, p.stop) },
                                     onPlayCatchup = { first, rest -> playingAlternates = rest; playing = first },
                                 )
@@ -274,6 +340,7 @@ class MainActivity : ComponentActivity() {
                                     checkXtream = viewModel::xtreamStatus,
                                     onOpenRecordings = { screen = Screen.Recordings },
                                     onOpenDiagnostics = { screen = Screen.Diagnostics },
+                                    onSetPin = viewModel::setPin,
                                 )
                             }
                         }

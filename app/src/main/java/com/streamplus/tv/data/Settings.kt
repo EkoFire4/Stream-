@@ -40,6 +40,11 @@ data class AppSettings(
     val hideDeadChannels: Boolean = false,
     val mergeDuplicates: Boolean = true,
     val smartGroups: Boolean = true,
+    val parentalPinHash: String = "",
+    val parentalSalt: String = "",
+    val lockedGroups: List<String> = emptyList(),
+    val lockedChannels: List<String> = emptyList(),
+    val channelOverrides: List<String> = emptyList(),
     val cardSize: String = "standard",
     val cardShape: String = "rounded",
     val cardTitles: Boolean = true,
@@ -119,6 +124,11 @@ class SettingsStore(context: Context) {
             hideDeadChannels = prefs.getBoolean("hide_dead", defaults.hideDeadChannels),
             mergeDuplicates = prefs.getBoolean("merge_dupes", defaults.mergeDuplicates),
             smartGroups = prefs.getBoolean("smart_groups", defaults.smartGroups),
+            parentalPinHash = prefs.getString("pin_hash", "").orEmpty(),
+            parentalSalt = prefs.getString("pin_salt", "").orEmpty(),
+            lockedGroups = prefs.getString("locked_groups", "").orEmpty().lines().filter { it.isNotBlank() },
+            lockedChannels = prefs.getString("locked_channels", "").orEmpty().lines().filter { it.isNotBlank() },
+            channelOverrides = prefs.getString("channel_overrides", "").orEmpty().lines().filter { it.isNotBlank() },
             cardSize = prefs.getString("card_size", defaults.cardSize).orEmpty().ifBlank { defaults.cardSize },
             cardShape = prefs.getString("card_shape", defaults.cardShape).orEmpty().ifBlank { defaults.cardShape },
             cardTitles = prefs.getBoolean("card_titles", defaults.cardTitles),
@@ -162,6 +172,11 @@ class SettingsStore(context: Context) {
             .putBoolean("hide_dead", settings.hideDeadChannels)
             .putBoolean("merge_dupes", settings.mergeDuplicates)
             .putBoolean("smart_groups", settings.smartGroups)
+            .putString("pin_hash", settings.parentalPinHash)
+            .putString("pin_salt", settings.parentalSalt)
+            .putString("locked_groups", settings.lockedGroups.joinToString("\n"))
+            .putString("locked_channels", settings.lockedChannels.joinToString("\n"))
+            .putString("channel_overrides", settings.channelOverrides.joinToString("\n"))
             .putString("card_size", settings.cardSize)
             .putString("card_shape", settings.cardShape)
             .putBoolean("card_titles", settings.cardTitles)
