@@ -193,7 +193,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (new.hideDeadChannels != old.hideDeadChannels) loadChannels()
         if (new.refreshHours != old.refreshHours) scheduleRefresh()
         if (new.epgUrl != old.epgUrl) loadEpg()
-        if (new.tmdbKey != old.tmdbKey) loadCinema()
+        if (new.tmdbActive != old.tmdbActive) loadCinema()
         if (new.addons != old.addons) loadAddons()
         if (new.favoriteTeams != old.favoriteTeams || new.kickoffAlerts != old.kickoffAlerts ||
             new.alertLeadMinutes != old.alertLeadMinutes
@@ -294,7 +294,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val keys = if (cached != null) {
             cached.split(',').filter { it.isNotEmpty() }
         } else {
-            val key = _state.value.settings.tmdbKey
+            val key = _state.value.settings.tmdbActive
             if (key.isBlank()) return null
             val result = runCatching { TmdbClient(http, key).trailerKeys(title) }
             if (result.isSuccess) trailerCache[cacheKey] = result.getOrDefault(emptyList()).joinToString(",")
@@ -307,7 +307,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun logoFor(title: Title): String? {
         val cacheKey = "${title.isTv}-${title.id}"
         logoCache[cacheKey]?.let { return it.ifEmpty { null } }
-        val key = _state.value.settings.tmdbKey
+        val key = _state.value.settings.tmdbActive
         if (key.isBlank()) return null
         val result = runCatching { TmdbClient(http, key).logoPath(title) }
         if (result.isSuccess) logoCache[cacheKey] = result.getOrNull()?.let(com.streamplus.tv.media.TmdbLogos::url).orEmpty()
@@ -374,7 +374,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * IMDb number or can't be reached.
      */
     suspend fun addonItemFor(title: Title): AddonItem? {
-        val key = _state.value.settings.tmdbKey
+        val key = _state.value.settings.tmdbActive
         if (key.isBlank()) return null
         val imdb = runCatching { TmdbClient(http, key).imdbId(title) }.getOrNull() ?: return null
         return AddonItem(
@@ -737,7 +737,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun loadCinema() {
-        val key = _state.value.settings.tmdbKey
+        val key = _state.value.settings.tmdbActive
         if (key.isBlank()) {
             _state.update {
                 it.copy(

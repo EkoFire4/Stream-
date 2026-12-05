@@ -54,7 +54,7 @@ fun CinemaScreen(
 ) {
     // Every catalogue from the person's addons is shown as it comes, whatever kind of title it holds.
     val rows = remember(state.addonRows) { state.addonRows.filter { it.items.isNotEmpty() } }
-    if (state.settings.tmdbKey.isBlank()) {
+    if (state.settings.tmdbActive.isBlank()) {
         if (rows.isEmpty()) {
             Column(
                 modifier = Modifier

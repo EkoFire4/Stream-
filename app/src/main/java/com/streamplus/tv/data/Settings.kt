@@ -12,6 +12,8 @@ data class AppSettings(
     val groupOrder: List<String> = emptyList(),
     val epgUrl: String = "",
     val tmdbKey: String = "",
+    /** Lets TMDB be switched off while keeping the key, for people who use their own catalogue addons. */
+    val useTmdb: Boolean = true,
     val leagues: Set<String> = setOf("PREMIER_LEAGUE", "NFL", "NBA"),
     val favoriteTeams: List<String> = emptyList(),
     val addons: List<String> = emptyList(),
@@ -40,7 +42,10 @@ data class AppSettings(
     val audioLanguage: String = "",
     val subtitleLanguage: String = "",
     val mdblistKey: String = "",
-)
+) {
+    /** The TMDB key to use: blank when TMDB is switched off. */
+    val tmdbActive: String get() = if (useTmdb) tmdbKey else ""
+}
 
 /** The values each choice-style setting offers, so the screen and the app agree. */
 object SettingsOptions {
@@ -83,6 +88,7 @@ class SettingsStore(context: Context) {
             groupOrder = prefs.getString("group_order", "").orEmpty().lines().filter { it.isNotBlank() },
             epgUrl = prefs.getString("epg_url", "").orEmpty(),
             tmdbKey = prefs.getString("tmdb_key", "").orEmpty(),
+            useTmdb = prefs.getBoolean("use_tmdb", defaults.useTmdb),
             leagues = prefs.getStringSet("leagues", null)?.toSet() ?: defaults.leagues,
             favoriteTeams = prefs.getString("teams", "").orEmpty()
                 .split(',')
@@ -123,6 +129,7 @@ class SettingsStore(context: Context) {
             .putString("group_order", settings.groupOrder.joinToString("\n"))
             .putString("epg_url", settings.epgUrl.trim())
             .putString("tmdb_key", settings.tmdbKey.trim())
+            .putBoolean("use_tmdb", settings.useTmdb)
             .putStringSet("leagues", settings.leagues)
             .putString("teams", settings.favoriteTeams.joinToString(","))
             .putString("addons", settings.addons.joinToString("\n"))

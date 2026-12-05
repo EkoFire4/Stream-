@@ -90,6 +90,7 @@ fun SettingsScreen(
                 SettingsField("TMDB API key", "For movies, series and trailers", draft.tmdbKey) {
                     draft = draft.copy(tmdbKey = it)
                 }
+                ToggleRow("Use TMDB (trending lists, trailers, title logos)", draft.useTmdb) { draft = draft.copy(useTmdb = it) }
             }
         }
 
