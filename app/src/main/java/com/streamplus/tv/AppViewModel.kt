@@ -96,6 +96,10 @@ data class UiState(
     val addonStatus: String? = null,
     val library: List<com.streamplus.tv.library.LibraryItem> = emptyList(),
     val watched: Set<String> = emptySet(),
+    val vpn: Boolean = false,
+    val trailerNote: String? = null,
+    val probeResults: List<com.streamplus.tv.iptv.ProbeResult> = emptyList(),
+    val probing: Boolean = false,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -106,7 +110,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val alertScheduler = com.streamplus.tv.alerts.AlertScheduler(app)
     private val logoCache = ConcurrentHashMap<String, String>()
     private val matchCache = ConcurrentHashMap<String, MatchDetail>()
-    private val streamHealth = StreamHealth().also { health ->
+    private var streamHealth = StreamHealth().also { health ->
         runCatching {
             health.restore(app.getSharedPreferences(HEALTH_PREFS, 0).getString(HEALTH_KEY, "").orEmpty())
         }
@@ -159,9 +163,39 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         server?.stop()
+        networkWatcher.stop()
+    }
+
+    private var networkJob: Job? = null
+    private val networkWatcher = com.streamplus.tv.net.NetworkWatcher(app) { vpn -> onNetworkChanged(vpn) }
+
+    /** The stream memory is kept per network type, because what works direct often fails over a VPN. */
+    private fun healthKey(vpn: Boolean) = if (vpn) HEALTH_KEY + "_vpn" else HEALTH_KEY
+
+    private fun onNetworkChanged(vpn: Boolean) {
+        networkJob?.cancel()
+        networkJob = viewModelScope.launch {
+            delay(3_000) // the connection often flaps for a moment while a VPN connects
+            val previous = _state.value.vpn
+            if (vpn != previous) {
+                val prefs = appContext.getSharedPreferences(HEALTH_PREFS, 0)
+                prefs.edit().putString(healthKey(previous), streamHealth.export()).apply()
+                streamHealth = StreamHealth().also { runCatching { it.restore(prefs.getString(healthKey(vpn), "").orEmpty()) } }
+                _state.update { it.copy(vpn = vpn) }
+            }
+            refreshAll()
+            loadHub(force = true)
+        }
     }
 
     init {
+        _state.update { it.copy(vpn = networkWatcher.isVpn()) }
+        if (_state.value.vpn) {
+            streamHealth = StreamHealth().also {
+                runCatching { it.restore(appContext.getSharedPreferences(HEALTH_PREFS, 0).getString(healthKey(true), "").orEmpty()) }
+            }
+        }
+        networkWatcher.start()
         startPairing()
         refreshAll()
         // Reminders need a week of fixtures, which the Sports screen would otherwise only load when opened.
@@ -303,12 +337,35 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             cached.split(',').filter { it.isNotEmpty() }
         } else {
             val key = _state.value.settings.tmdbActive
-            if (key.isBlank()) return null
+            if (key.isBlank()) {
+                noteTrailer("No TMDB key active, so there is nothing to look up")
+                return null
+            }
             val result = runCatching { TmdbClient(http, key).trailerKeys(title) }
             if (result.isSuccess) trailerCache[cacheKey] = result.getOrDefault(emptyList()).joinToString(",")
+            result.exceptionOrNull()?.let { noteTrailer("TMDB request failed for ${title.name}: ${it.message ?: it.javaClass.simpleName}") }
             result.getOrDefault(emptyList())
         }
-        return keys.firstOrNull { it !in skip }
+        val next = keys.firstOrNull { it !in skip }
+        if (next == null && keys.isEmpty() && cached != null) noteTrailer("TMDB lists no trailer for ${title.name}")
+        if (next == null && keys.isNotEmpty()) noteTrailer("Every trailer for ${title.name} was refused by YouTube (${keys.size} tried)")
+        if (next != null) noteTrailer("Found a trailer for ${title.name}, waiting for YouTube to play it")
+        return next
+    }
+
+    fun noteTrailer(note: String) {
+        _state.update { it.copy(trailerNote = note) }
+    }
+
+    /** Checks whether the first few channel links answer, and says why not when they don't. */
+    fun probeChannels() {
+        if (_state.value.probing) return
+        viewModelScope.launch {
+            _state.update { it.copy(probing = true, probeResults = emptyList()) }
+            val urls = _state.value.channels.map { it.url }.filter { it.startsWith("http") }.shuffled().take(6)
+            val results = com.streamplus.tv.iptv.StreamProbe.probeAll(http, urls)
+            _state.update { it.copy(probing = false, probeResults = com.streamplus.tv.iptv.StreamProbe.rank(results)) }
+        }
     }
 
     /** A full address for the title's logo artwork, or null when there isn't one. */
@@ -790,7 +847,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val now = System.currentTimeMillis()
         if (worked) streamHealth.recordSuccess(channel.url, now) else streamHealth.recordFailure(channel.url, now)
         getApplication<Application>().getSharedPreferences(HEALTH_PREFS, 0)
-            .edit().putString(HEALTH_KEY, streamHealth.export()).apply()
+            .edit().putString(healthKey(_state.value.vpn), streamHealth.export()).apply()
         recomputeMatches()
     }
 

@@ -53,6 +53,7 @@ enum class Screen(val label: String, val icon: ImageVector) {
     Sports("Sports", Icons.Filled.Star),
     Media("Media", Icons.Filled.Favorite),
     Recordings("Recordings", Icons.Filled.Notifications),
+    Diagnostics("Diagnostics", Icons.Filled.Settings),
     Addons("Addons", Icons.Filled.Add),
     Settings("Settings", Icons.Filled.Settings),
 }
@@ -96,7 +97,7 @@ fun Sidebar(
             }
         }
         // Recordings is reached from Settings, so it has no entry of its own here.
-        Screen.values().filter { it != Screen.Recordings }.forEach { screen ->
+        Screen.values().filter { it != Screen.Recordings && it != Screen.Diagnostics }.forEach { screen ->
             NavItem(
                 screen = screen,
                 selected = screen == selected,

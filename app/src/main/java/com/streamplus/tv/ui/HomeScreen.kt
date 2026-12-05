@@ -55,6 +55,7 @@ fun HomeScreen(
     trailerFor: suspend (com.streamplus.tv.media.Title, Set<String>) -> String? = { _, _ -> null },
     logoFor: suspend (com.streamplus.tv.media.Title) -> String? = { null },
     onRetryScores: () -> Unit = {},
+    onTrailerNote: (String) -> Unit = {},
 ) {
     val favorites = state.settings.favoriteTeams
     val firstCard = remember { FocusRequester() }
@@ -127,7 +128,7 @@ fun HomeScreen(
         slide = slide,
         trailerKey = activeTrailer,
         reduceMotion = reduceMotion,
-        onTrailerFailed = { trailerKey?.let { bad -> badVideos = badVideos + bad } },
+        onTrailerFailed = { trailerKey?.let { bad -> badVideos = badVideos + bad; onTrailerNote("YouTube would not play $bad in the app, trying the next one") } },
     )
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
