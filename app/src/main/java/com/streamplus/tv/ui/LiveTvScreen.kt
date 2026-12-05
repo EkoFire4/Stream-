@@ -111,9 +111,9 @@ fun LiveTvScreen(
         Groups.visible(source, settings.hiddenGroups, groupOrder)
     }
     val allGroups = remember(source, groupOrder) { Groups.arranged(source, groupOrder) }
-    val sportsNow = remember(state.matches) {
-        state.matches.values.flatten().sortedByDescending { it.game.isLive }.map { it.channel }.distinctBy { it.url }
-    }
+    val sportsEntries = remember(state.matches) { com.streamplus.tv.sports.SportsGrouping.entries(state.matches) }
+    val sportsNow = remember(sportsEntries) { sportsEntries.map { it.channel } }
+    val sportsCaptions = remember(sportsEntries) { sportsEntries.associate { it.channel.url to it.caption } }
     val favourites = remember(state.channels, favouriteKeys) { Playlists.favourites(state.channels, favouriteKeys) }
 
     val rows: List<Channel> = remember(category, query, searching, groups, favourites, sportsNow, state.channels, settings.mergeDuplicates) {
@@ -237,7 +237,8 @@ fun LiveTvScreen(
                         focusScale = 1.02f,
                     ) {
                         Text(
-                            (if (channel.url in favouriteKeys) "★ " else "") + channel.name,
+                            (if (channel.url in favouriteKeys) "★ " else "") +
+                                (if (category == SPORT_NOW && !searching) sportsCaptions[channel.url] ?: channel.name else channel.name),
                             color = Palette.TextPrimary, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                         )
