@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
@@ -47,6 +48,7 @@ import androidx.tv.material3.Text
 enum class Screen(val label: String, val icon: ImageVector) {
     Home("Home", Icons.Filled.Home),
     LiveTv("Live TV", Icons.Filled.PlayArrow),
+    Guide("Guide", Icons.Filled.DateRange),
     Sports("Sports", Icons.Filled.Star),
     Movies("Movies", Icons.Filled.Favorite),
     Series("Series", Icons.AutoMirrored.Filled.List),
