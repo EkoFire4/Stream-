@@ -255,10 +255,10 @@ fun SpotlightInfo(
                     Text("${g.awayScore ?: "0"}  -  ${g.homeScore ?: "0"}   ${g.detail}", color = Palette.TextSecondary, fontSize = 18.sp)
                 }
                 Reveal(360, reduceMotion) {
-                    if (onTv) {
-                        Pill("Watch live", onClick = onWatch, primary = true)
-                    } else {
-                        Pill("Match centre", onClick = { openMatch(g) }, primary = true)
+                    // Always offered: with no channel found, pressing it says so and opens the match centre.
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Pill("Watch now", onClick = onWatch, primary = true)
+                        Pill("Match centre", onClick = { openMatch(g) })
                     }
                 }
             }

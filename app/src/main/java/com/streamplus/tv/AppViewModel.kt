@@ -63,6 +63,7 @@ import com.streamplus.tv.recording.Recording
 import com.streamplus.tv.recording.RecordingPlan
 import com.streamplus.tv.recording.RecordingStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Job
 import java.io.File
 import okhttp3.OkHttpClient
@@ -109,7 +110,11 @@ data class UiState(
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val store = SettingsStore(app)
     private val http = OkHttpClient()
-    private val espn = EspnClient(http)
+    private val direct = com.streamplus.tv.net.DirectNetwork(app)
+    /** A background task that fails is written to the crash log instead of closing the app. */
+    private val guard = CoroutineExceptionHandler { _, error -> com.streamplus.tv.net.CrashLog.record(error, "background task") }
+    private val playlistCache = com.streamplus.tv.iptv.PlaylistCache(java.io.File(app.cacheDir, "playlists"))
+    private val espn = EspnClient(http) { direct.client(http) }
     private val trailerCache = ConcurrentHashMap<String, String>()
     private val alertScheduler = com.streamplus.tv.alerts.AlertScheduler(app)
     private val logoCache = ConcurrentHashMap<String, String>()
@@ -142,14 +147,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var manifests: List<AddonManifest> = emptyList()
 
     private fun startPairing() {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(Dispatchers.IO + guard) {
             val ip = PairingServer.localIp() ?: return@launch
             for (port in 8765..8768) {
                 val candidate = PairingServer(
                     port = port,
                     currentSettings = { _state.value.settings },
                     onUpdate = { updated ->
-                        viewModelScope.launch {
+                        viewModelScope.launch(guard) {
                             saveSettings(updated)
                             _state.update { it.copy(pairMessage = "Updated from your phone") }
                         }
@@ -295,7 +300,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 matches = emptyMap(),
             )
         }
-        viewModelScope.launch { refreshAll() }
+        viewModelScope.launch(guard) { refreshAll() }
     }
 
     override fun onCleared() {
@@ -311,7 +316,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun onNetworkChanged(vpn: Boolean) {
         networkJob?.cancel()
-        networkJob = viewModelScope.launch {
+        networkJob = viewModelScope.launch(guard) {
             delay(3_000) // the connection often flaps for a moment while a VPN connects
             val previous = _state.value.vpn
             if (vpn != previous) {
@@ -338,13 +343,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // Reminders need a week of fixtures, which the Sports screen would otherwise only load when opened.
         _state.value.settings.let { if (it.favoriteTeams.isNotEmpty() && it.kickoffAlerts) loadHub() }
         _state.update { it.copy(recordings = RecordingPlan.afterRestart(recordingStore.load())) }
-        viewModelScope.launch {
+        viewModelScope.launch(guard) {
             while (true) {
                 recordingTick()
                 delay(10_000)
             }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(guard) {
             while (true) {
                 delay(60_000)
                 loadGames()
@@ -365,9 +370,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var lastMerged: List<Channel> = emptyList()
 
     private fun presentChannels(merged: List<Channel>, settings: AppSettings, now: Long): List<Channel> {
-        val alive = if (settings.hideDeadChannels) ChannelSafety.hideDead(merged, streamHealth, now) else merged
-        val base = if (settings.tidyNames) com.streamplus.tv.iptv.ChannelNames.tidy(alive) else alive
-        return com.streamplus.tv.iptv.ChannelOverrides.apply(base, settings.channelOverrides)
+        // Tidying is cosmetic, so if it ever fails the plain list is shown instead of closing the app.
+        return runCatching {
+            val alive = if (settings.hideDeadChannels) ChannelSafety.hideDead(merged, streamHealth, now) else merged
+            val base = if (settings.tidyNames) com.streamplus.tv.iptv.ChannelNames.tidy(alive) else alive
+            com.streamplus.tv.iptv.ChannelOverrides.apply(base, settings.channelOverrides)
+        }.getOrElse { com.streamplus.tv.net.CrashLog.record(it, "channel list"); merged }
     }
 
     fun renameChannel(channel: Channel, name: String?) {
@@ -444,7 +452,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Sets a reminder for every upcoming game of a followed team, and clears ones no longer wanted. */
     private fun syncAlerts() {
-        viewModelScope.launch(Dispatchers.Default) {
+        viewModelScope.launch(Dispatchers.Default + guard) {
             val s = _state.value
             val plan = if (s.settings.kickoffAlerts) {
                 com.streamplus.tv.alerts.KickoffAlerts.plan(
@@ -467,7 +475,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val now = System.currentTimeMillis()
         if (_state.value.hubLoading || (!force && now - hubLoadedAt < 2 * 60_000L)) return
         hubLoadedAt = now
-        viewModelScope.launch {
+        viewModelScope.launch(guard) {
             _state.update { it.copy(hubLoading = true) }
             val gate = kotlinx.coroutines.sync.Semaphore(8)
             val results = coroutineScope {
@@ -495,7 +503,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun loadStandings(league: League) {
         if (_state.value.standings.containsKey(league)) return
-        viewModelScope.launch {
+        viewModelScope.launch(guard) {
             _state.update { it.copy(standingsLoading = true) }
             val result = runCatching { espn.standings(league) }.getOrDefault(emptyList())
             _state.update {
@@ -546,7 +554,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Checks whether the first few channel links answer, and says why not when they don't. */
     fun probeChannels() {
         if (_state.value.probing) return
-        viewModelScope.launch {
+        viewModelScope.launch(guard) {
             _state.update { it.copy(probing = true, probeResults = emptyList()) }
             val urls = _state.value.channels.map { it.url }.filter { it.startsWith("http") }.shuffled().take(6)
             val results = com.streamplus.tv.iptv.StreamProbe.probeAll(http, urls)
@@ -566,7 +574,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun addAddon(raw: String, onResult: (String) -> Unit) {
-        viewModelScope.launch {
+        viewModelScope.launch(guard) {
             val base = AddonUrls.base(raw)
             val manifest = runCatching { StremioClient(http).manifest(base) }.getOrNull()
             if (manifest == null) {
@@ -590,7 +598,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val catalog = row.catalog ?: return
         val manifest = manifests.firstOrNull { it.base == row.base } ?: return
         if (row.genre == genre) return
-        viewModelScope.launch {
+        viewModelScope.launch(guard) {
             val filtered = AddonUrls.withGenre(catalog, genre)
             val page = runCatching { StremioClient(http).catalog(manifest, filtered) }.getOrNull() ?: return@launch
             _state.update { st ->
@@ -608,7 +616,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val catalog = row.catalog ?: return
         if (!row.hasMore || row.items.size >= MAX_ROW_ITEMS || !loadingMore.add(row.key)) return
         val manifest = manifests.firstOrNull { it.base == row.base } ?: run { loadingMore.remove(row.key); return }
-        viewModelScope.launch {
+        viewModelScope.launch(guard) {
             val page = runCatching { StremioClient(http).catalog(manifest, catalog, skip = row.items.size) }.getOrNull()
             _state.update { st ->
                 st.copy(
@@ -634,7 +642,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(addonRows = emptyList(), addonsLoading = false, addonStatus = null) }
             return
         }
-        viewModelScope.launch {
+        viewModelScope.launch(guard) {
             _state.update { it.copy(addonsLoading = true) }
             val client = StremioClient(http)
             val loaded = coroutineScope {
@@ -786,7 +794,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun loadGames(retry: Boolean = true) {
-        viewModelScope.launch {
+        viewModelScope.launch(guard) {
             val selected = League.values().filter { it.name in _state.value.settings.leagues }
             // A few at a time: asking for dozens of competitions at once gets refused.
             val gate = kotlinx.coroutines.sync.Semaphore(6)
@@ -848,7 +856,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         refreshJob?.cancel()
         val hours = _state.value.settings.refreshHours
         if (hours <= 0) return
-        refreshJob = viewModelScope.launch {
+        refreshJob = viewModelScope.launch(guard) {
             while (true) {
                 delay(hours * 3_600_000L)
                 loadChannels()
@@ -866,15 +874,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             recomputeMatches()
             return
         }
-        viewModelScope.launch {
+        viewModelScope.launch(guard) {
+            val usedSaved = java.util.concurrent.atomic.AtomicInteger()
             val results = (urls.map { url ->
                 async(Dispatchers.IO) {
                     runCatching {
                         http.newCall(Request.Builder().url(url).build()).execute().use { response ->
                             if (!response.isSuccessful) error("Playlist returned ${response.code}")
-                            M3uParser.parse(response.body?.string().orEmpty())
+                            val text = response.body?.string().orEmpty()
+                            M3uParser.parse(text)
                                 .also { if (it.isEmpty()) error("Playlist came back empty (a VPN can make providers block you)") }
+                                .also { playlistCache.save(url, text) }
                         }
+                    }.recoverCatching { problem ->
+                        // The provider didn't answer, often right after a VPN change: use the last copy that worked.
+                        val saved = playlistCache.load(url)?.let { M3uParser.parse(it) }.orEmpty()
+                        if (saved.isEmpty()) throw problem
+                        usedSaved.incrementAndGet()
+                        saved
                     }
                 }
             } + accounts.map { account ->
@@ -889,6 +906,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 failed.size == results.size ->
                     "Couldn't load your playlist: ${failed.first().exceptionOrNull()?.message}"
                 failed.isNotEmpty() -> "Couldn't load ${failed.size} of ${results.size} playlists"
+                usedSaved.get() > 0 -> "Your provider didn't answer, so the saved channel list is shown"
                 channels.isEmpty() -> "No channels found in that playlist"
                 else -> null
             }
@@ -908,7 +926,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(catchup = emptyMap()) }
             return
         }
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(Dispatchers.IO + guard) {
             val found = HashMap<String, CatchupInfo>()
             for (account in accounts) {
                 val archive = runCatching {
@@ -987,7 +1005,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (recordingJobs.containsKey(rec.id)) return
         val file = File(recordingsDir(), RecordingPlan.fileName(rec))
         updateRecording(rec.id) { it.copy(status = RecStatus.Recording, file = file.absolutePath, error = null) }
-        recordingJobs[rec.id] = viewModelScope.launch(Dispatchers.IO) {
+        recordingJobs[rec.id] = viewModelScope.launch(Dispatchers.IO + guard) {
             try {
                 val link = if (StalkerLink.isStalker(rec.url)) stalker.resolve(rec.url) else rec.url
                 val bytes = recorder.record(link, file, rec.stopMs) { total ->
@@ -1070,7 +1088,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             recomputeMatches()
             return
         }
-        viewModelScope.launch {
+        viewModelScope.launch(guard) {
             val index = runCatching {
                 withContext(Dispatchers.IO) {
                     http.newCall(Request.Builder().url(url).build()).execute().use { response ->
@@ -1124,7 +1142,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         traktJob?.cancel()
-        traktJob = viewModelScope.launch {
+        traktJob = viewModelScope.launch(guard) {
             val client = traktClient(s)
             val code = runCatching { client.deviceCode() }.getOrElse {
                 traktStatus("Couldn't start the Trakt login: ${it.message}")
@@ -1160,7 +1178,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Adds what Trakt says you've watched to the watched list here. Nothing is removed. */
     fun traktPull() {
-        viewModelScope.launch {
+        viewModelScope.launch(guard) {
             val token = traktToken() ?: run { traktStatus("Not connected to Trakt"); return@launch }
             traktStatus("Getting your watched list from Trakt")
             val ids = runCatching { traktClient(_state.value.settings).watched(token) }.getOrElse {
@@ -1180,7 +1198,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun traktPush(ids: Collection<String>) {
         if (_state.value.settings.traktAccess.isBlank()) return
-        viewModelScope.launch {
+        viewModelScope.launch(guard) {
             val token = traktToken() ?: return@launch
             val ok = runCatching { traktClient(_state.value.settings).addToHistory(token, ids) }.getOrDefault(false)
             if (!ok) traktStatus("Couldn't send to Trakt just now")
@@ -1193,7 +1211,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Rebuilds the Media suggestions from the library and watched list. Waits [delayMs] so quick changes batch up. */
     fun refreshRecommendations(delayMs: Long = 0) {
         recJob?.cancel()
-        recJob = viewModelScope.launch {
+        recJob = viewModelScope.launch(guard) {
             if (delayMs > 0) delay(delayMs)
             val st = _state.value
             val key = st.settings.tmdbActive
@@ -1234,7 +1252,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             return
         }
-        viewModelScope.launch {
+        viewModelScope.launch(guard) {
             val client = TmdbClient(http, key)
             val result = runCatching {
                 coroutineScope {
@@ -1263,7 +1281,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun recomputeMatches() {
-        viewModelScope.launch(Dispatchers.Default) {
+        viewModelScope.launch(Dispatchers.Default + guard) {
             val s = _state.value
             val epg = s.epg
             val byEpg: Map<String, List<Channel>> = if (epg == null) {

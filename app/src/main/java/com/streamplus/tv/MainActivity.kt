@@ -77,9 +77,16 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        com.streamplus.tv.net.CrashLog.install(applicationContext)
+        val startupCrash = com.streamplus.tv.net.CrashLog.read()?.let { com.streamplus.tv.net.CrashLog.summary(it) }
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
+                var crashText by remember { mutableStateOf(startupCrash) }
+                crashText?.let { text ->
+                    com.streamplus.tv.ui.CrashNotice(text) { com.streamplus.tv.net.CrashLog.clear(); crashText = null }
+                    return@MaterialTheme
+                }
                 val state by viewModel.state.collectAsStateWithLifecycle()
                 var playing by remember { mutableStateOf<Channel?>(null) }
                 var playingAlternates by remember { mutableStateOf<List<Channel>>(emptyList()) }
