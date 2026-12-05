@@ -1,6 +1,7 @@
 package com.streamplus.tv.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -55,8 +57,18 @@ fun HomeScreen(
         if (state.games.isNotEmpty()) runCatching { firstCard.requestFocus() }
     }
 
-    val featured = state.games.firstOrNull { SportsIntel.isFavorite(it, favorites) && it.state != "post" }
-        ?: state.games.firstOrNull()
+    val spotlights = remember(state.games, state.trendingMovies, state.trendingSeries, favorites) {
+        HomeSpotlights.build(state.games, favorites, state.trendingMovies + state.trendingSeries)
+    }
+    var slideIndex by remember { mutableIntStateOf(0) }
+    LaunchedEffect(spotlights) {
+        slideIndex = 0
+        while (spotlights.size > 1) {
+            delay(9_000)
+            slideIndex = (slideIndex + 1) % spotlights.size
+        }
+    }
+    val slide = spotlights.getOrNull(slideIndex)
     val onNow = remember(state.matches) {
         state.matches.values.flatten().sortedByDescending { it.game.isLive }.take(12)
     }
@@ -73,6 +85,8 @@ fun HomeScreen(
         else -> "Good evening"
     }
 
+    Box(Modifier.fillMaxSize()) {
+    SpotlightBackdrop(slide)
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 48.dp, vertical = 32.dp),
@@ -91,7 +105,13 @@ fun HomeScreen(
             }
         }
         item(key = "hero") {
-            HeroGame(game = featured, onTv = featured != null && state.matches[featured.key].orEmpty().isNotEmpty())
+            val game = (slide as? Spotlight.Match)?.game
+            SpotlightInfo(
+                slide = slide,
+                onTv = game != null && state.matches[game.key].orEmpty().isNotEmpty(),
+                onWatch = { game?.let(onPlayGame) },
+                modifier = Modifier.height(230.dp).padding(top = 24.dp),
+            )
         }
 
         if (state.games.isNotEmpty()) {
@@ -161,5 +181,6 @@ fun HomeScreen(
                 }
             }
         }
+    }
     }
 }
