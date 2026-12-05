@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -39,8 +40,20 @@ import androidx.tv.material3.Text
 import com.streamplus.tv.iptv.Channel
 import kotlinx.coroutines.delay
 
+private const val STALL_LIMIT_MS = 15_000L
+
+/**
+ * Plays [channel]. When it errors, or sits buffering for [STALL_LIMIT_MS], it moves
+ * on to the next link in [candidates] (other links to the same channel) by itself.
+ * [onLinkResult] reports which links worked, so the best one is tried first next time.
+ */
 @Composable
-fun PlayerScreen(channel: Channel, onBack: () -> Unit) {
+fun PlayerScreen(
+    channel: Channel,
+    onBack: () -> Unit,
+    candidates: List<Channel> = listOf(channel),
+    onLinkResult: (Channel, Boolean) -> Unit = { _, _ -> },
+) {
     val context = LocalContext.current
     val player = remember {
         val dataSource = DefaultHttpDataSource.Factory()
@@ -50,21 +63,41 @@ fun PlayerScreen(channel: Channel, onBack: () -> Unit) {
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
             .build()
     }
+    val links = remember(channel.url) { candidates.ifEmpty { listOf(channel) } }
+    var index by remember(channel.url) { mutableIntStateOf(0) }
+    val current = links[index]
+    var buffering by remember(channel.url) { mutableStateOf(false) }
     var error by remember(channel.url) { mutableStateOf<String?>(null) }
+    var notice by remember(channel.url) { mutableStateOf<String?>(null) }
     var showTitle by remember(channel.url) { mutableStateOf(true) }
 
-    DisposableEffect(channel.url) {
+    val failOver: () -> Unit = {
+        onLinkResult(current, false)
+        if (index + 1 < links.size) {
+            notice = "Trying another link (${index + 2} of ${links.size})"
+            index += 1
+        } else {
+            error = "This channel isn't playing right now. Press Back to pick another."
+        }
+    }
+
+    DisposableEffect(current.url) {
         val listener = object : Player.Listener {
             override fun onPlayerError(e: PlaybackException) {
-                error = "This channel isn't playing right now. Press Back to pick another."
+                failOver()
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_READY) error = null
+                buffering = playbackState == Player.STATE_BUFFERING
+                if (playbackState == Player.STATE_READY) {
+                    error = null
+                    notice = null
+                    onLinkResult(current, true)
+                }
             }
         }
         player.addListener(listener)
-        player.setMediaItem(MediaItem.fromUri(channel.url))
+        player.setMediaItem(MediaItem.fromUri(current.url))
         player.prepare()
         player.playWhenReady = true
         onDispose {
@@ -74,6 +107,12 @@ fun PlayerScreen(channel: Channel, onBack: () -> Unit) {
     }
     DisposableEffect(Unit) {
         onDispose { player.release() }
+    }
+    LaunchedEffect(buffering, current.url) {
+        if (buffering) {
+            delay(STALL_LIMIT_MS)
+            failOver()
+        }
     }
     LaunchedEffect(channel.url) {
         delay(4000)
@@ -109,6 +148,18 @@ fun PlayerScreen(channel: Channel, onBack: () -> Unit) {
             ) {
                 if (channel.live) LiveBadge()
                 Text(channel.name, color = Palette.TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+
+        notice?.let { message ->
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 32.dp)
+                    .background(Color(0xE60B0F14), RoundedCornerShape(50))
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
+            ) {
+                Text(message, color = Palette.Gold, fontSize = 16.sp)
             }
         }
 
