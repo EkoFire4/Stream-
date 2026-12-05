@@ -117,6 +117,13 @@ class MainActivity : ComponentActivity() {
                 androidx.compose.runtime.SideEffect {
                     pipReady = channel != null && channel.live && state.settings.pictureInPicture
                 }
+                val baseCandidates = remember(channel?.url) {
+                    channel?.let { c ->
+                        if (playingAlternates.isNotEmpty()) listOf(c) + playingAlternates else viewModel.candidatesFor(c)
+                    }.orEmpty()
+                }
+                var probedFor by remember { mutableStateOf<String?>(null) }
+                var probedList by remember { mutableStateOf<List<Channel>>(emptyList()) }
                 val item = detail
                 val gated = channel != null && settingsNow.parentalPinHash.isNotEmpty() &&
                     !com.streamplus.tv.parental.Parental.sessionActive(unlockedAt, System.currentTimeMillis()) &&
@@ -165,10 +172,20 @@ class MainActivity : ComponentActivity() {
                             com.streamplus.tv.ui.Pill("Cancel", onClick = { renaming = null })
                         }
                     }
-                } else if (channel != null) {
-                    val candidates = remember(channel.url) {
-                        if (playingAlternates.isNotEmpty()) listOf(channel) + playingAlternates else viewModel.candidatesFor(channel)
+                } else if (channel != null && probedFor != channel.url && viewModel.shouldProbe(baseCandidates)) {
+                    BackHandler { playing = null; playingAlternates = emptyList() }
+                    androidx.compose.runtime.LaunchedEffect(channel.url) {
+                        probedList = viewModel.probeOrder(baseCandidates)
+                        probedFor = channel.url
                     }
+                    androidx.compose.foundation.layout.Box(
+                        Modifier.fillMaxSize().background(Color.Black),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        androidx.tv.material3.Text("Checking links for ${channel.name}", color = Color.White, fontSize = androidx.compose.ui.unit.TextUnit(20f, androidx.compose.ui.unit.TextUnitType.Sp))
+                    }
+                } else if (channel != null) {
+                    val candidates = if (probedFor == channel.url) probedList else baseCandidates
                     androidx.compose.runtime.LaunchedEffect(channel.url) {
                         if (channel.live) { flip.visit(channel); flipTick += 1 }
                     }
@@ -335,6 +352,11 @@ class MainActivity : ComponentActivity() {
                                     onRetryScores = viewModel::retryScores,
                                     onRefresh = viewModel::refreshAll,
                                 )
+                                Screen.GuideFix -> com.streamplus.tv.ui.GuideFixScreen(
+                                    state = state,
+                                    onMap = viewModel::mapGuide,
+                                    onBack = { screen = Screen.Settings },
+                                )
                                 Screen.Recordings -> RecordingsScreen(
                                     state = state,
                                     onCancel = viewModel::cancelRecording,
@@ -371,6 +393,7 @@ class MainActivity : ComponentActivity() {
                                     checkXtream = viewModel::xtreamStatus,
                                     onOpenRecordings = { screen = Screen.Recordings },
                                     onOpenDiagnostics = { screen = Screen.Diagnostics },
+                                    onOpenGuideFix = { screen = Screen.GuideFix },
                                     onSetPin = viewModel::setPin,
                                 )
                             }

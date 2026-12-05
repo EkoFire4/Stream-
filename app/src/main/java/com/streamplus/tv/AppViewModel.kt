@@ -308,6 +308,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val old = _state.value.settings
         store.save(new)
         _state.update { it.copy(settings = new) }
+        if (new.guideMap != old.guideMap) {
+            _state.value.epg?.manual = com.streamplus.tv.iptv.GuideMatch.parse(new.guideMap)
+            recomputeMatches()
+        }
         if (new.channelOverrides != old.channelOverrides && lastMerged.isNotEmpty()) {
             val shown = presentChannels(lastMerged, new, System.currentTimeMillis())
             _state.update { it.copy(channels = shown) }
@@ -926,6 +930,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return streamHealth.order(options, System.currentTimeMillis())
     }
 
+    /** True when playing [options] should start with a quick check of the first two links. */
+    fun shouldProbe(options: List<Channel>): Boolean =
+        _state.value.settings.probeFirst && probeTargets(options).size >= 2
+
+    private fun probeTargets(options: List<Channel>) =
+        options.filter { it.url.startsWith("http") && !StalkerLink.isStalker(it.url) }.take(2)
+
+    /**
+     * Checks the first two links in parallel for up to a few seconds and puts a dead one behind the rest,
+     * so playback starts on a link that answers instead of failing over after a wait. Two checks at most,
+     * because some providers allow only one or two connections per account.
+     */
+    suspend fun probeOrder(options: List<Channel>): List<Channel> {
+        val targets = probeTargets(options)
+        if (!_state.value.settings.probeFirst || targets.size < 2) return options
+        val results = kotlinx.coroutines.withTimeoutOrNull(3_000) {
+            com.streamplus.tv.iptv.StreamProbe.probeAll(http, targets.map { it.url }, 2_500)
+        } ?: return options
+        return com.streamplus.tv.iptv.StreamProbe.reorder(options, results)
+    }
+
     fun reportLink(channel: Channel, worked: Boolean) {
         val now = System.currentTimeMillis()
         if (worked) streamHealth.recordSuccess(channel.url, now) else streamHealth.recordFailure(channel.url, now)
@@ -956,9 +981,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             }.getOrNull()
+            index?.manual = com.streamplus.tv.iptv.GuideMatch.parse(_state.value.settings.guideMap)
             _state.update { it.copy(epg = index) }
             recomputeMatches()
         }
+    }
+
+    fun mapGuide(channel: Channel, guideId: String?) {
+        val s = _state.value.settings
+        saveSettings(s.copy(guideMap = com.streamplus.tv.iptv.GuideMatch.set(s.guideMap, channel.url, guideId)))
     }
 
     private fun maybeGunzip(raw: InputStream): InputStream {

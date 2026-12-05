@@ -49,6 +49,7 @@ fun SettingsScreen(
     onOpenRecordings: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
     onSetPin: (String?) -> Unit = {},
+    onOpenGuideFix: () -> Unit = {},
 ) {
     // 0 none, 1 check current PIN to change, 2 check current PIN to remove, 3 choose, 4 repeat
     var pinStep by remember { mutableStateOf(0) }
@@ -358,6 +359,7 @@ fun SettingsScreen(
                 ToggleRow("Small picture-in-picture window when you press Home during live TV", draft.pictureInPicture) { draft = draft.copy(pictureInPicture = it) }
                 ToggleRow("Keep the sound playing when you leave the app", draft.backgroundAudio) { draft = draft.copy(backgroundAudio = it) }
                 ToggleRow("Switch to another link when a stream fails", draft.autoFailover) { draft = draft.copy(autoFailover = it) }
+                ToggleRow("Check backup links first and skip dead ones (can use a connection slot on strict providers)", draft.probeFirst) { draft = draft.copy(probeFirst = it) }
                 ChoiceRow("Give up on a stalled stream after", SettingsOptions.stallSeconds, draft.stallSeconds, { "$it s" }) { draft = draft.copy(stallSeconds = it) }
                 ChoiceRow("Buffer ahead", SettingsOptions.bufferSeconds, draft.bufferSeconds, { "$it s" }) { draft = draft.copy(bufferSeconds = it) }
 
@@ -415,6 +417,17 @@ fun SettingsScreen(
 
                 SectionTitle("Recordings")
                 Pill("Open recordings", onClick = onOpenRecordings)
+
+                SectionTitle("Guide quality")
+                val guide = state.epg
+                if (guide == null) {
+                    Text("Add a guide (XMLTV) link above to see which channels have listings.", color = Palette.TextSecondary, fontSize = 14.sp)
+                } else {
+                    val live = state.channels.filter { it.live }
+                    val missing = live.count { guide.idFor(it) == null }
+                    Text("${live.size - missing} of ${live.size} live channels have guide data.", color = Palette.TextSecondary, fontSize = 14.sp)
+                }
+                Pill("Fix guide matches", onClick = onOpenGuideFix)
 
                 SectionTitle("Troubleshooting")
                 Pill("Open diagnostics", onClick = onOpenDiagnostics)

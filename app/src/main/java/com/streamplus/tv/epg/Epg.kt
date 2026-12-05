@@ -22,8 +22,20 @@ class EpgIndex(
     val byChannel: Map<String, List<Programme>>,
     private val nameToId: Map<String, String>,
 ) {
-    fun idFor(channel: Channel): String? =
-        if (byChannel.containsKey(channel.id)) channel.id else nameToId[normalize(channel.name)]
+    /** Matches the person made by hand, keyed by a hash of the channel link. */
+    @Volatile
+    var manual: Map<String, String> = emptyMap()
+
+    /** Guide channel names (normalised) with their ids, for suggesting matches. */
+    val guideNames: Map<String, String> get() = nameToId
+
+    fun idFor(channel: Channel): String? {
+        if (manual.isNotEmpty()) {
+            val chosen = manual[com.streamplus.tv.iptv.ChannelKey.of(channel.url)]
+            if (chosen != null && byChannel.containsKey(chosen)) return chosen
+        }
+        return if (byChannel.containsKey(channel.id)) channel.id else nameToId[normalize(channel.name)]
+    }
 
     fun nowNext(channel: Channel, now: Long): Pair<Programme?, Programme?> {
         val list = idFor(channel)?.let { byChannel[it] } ?: return null to null
