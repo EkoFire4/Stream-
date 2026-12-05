@@ -128,8 +128,10 @@ object SportsIntel {
         val needle = EpgIndex.normalize(network)
         if (needle.length < 3) return 0
         val name = EpgIndex.normalize(channelName)
+        // A short leftover in front, such as a country tag, still counts as the same channel.
+        val prefixOnly = name.endsWith(needle) && name.length - needle.length <= 3
         return when {
-            name == needle -> 40
+            prefixOnly -> 40
             name.contains(needle) -> 25
             else -> 0
         }
