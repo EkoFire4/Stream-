@@ -66,6 +66,12 @@ class TmdbClient(private val http: OkHttpClient, private val apiKey: String) {
             }
     }
 
+    /** The IMDb number ("tt...") that addons use to find streams, or null when TMDB doesn't have one. */
+    suspend fun imdbId(title: Title): String? = withContext(Dispatchers.IO) {
+        val path = "${if (title.isTv) "tv" else "movie"}/${title.id}/external_ids"
+        json.decodeFromString<ExternalIdsDto>(get(path)).imdbId?.takeIf { it.startsWith("tt") }
+    }
+
     suspend fun trailerKey(title: Title): String? = withContext(Dispatchers.IO) {
         val path = "${if (title.isTv) "tv" else "movie"}/${title.id}/videos"
         val videos = json.decodeFromString<VideosDto>(get(path)).results.filter { it.site == "YouTube" }
@@ -101,3 +107,6 @@ private data class VideoDto(
     val type: String = "",
     val official: Boolean = false,
 )
+
+@Serializable
+private data class ExternalIdsDto(@SerialName("imdb_id") val imdbId: String? = null)
