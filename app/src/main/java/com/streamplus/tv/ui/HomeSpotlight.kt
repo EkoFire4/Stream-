@@ -77,6 +77,7 @@ fun SpotlightBackdrop(
     modifier: Modifier = Modifier,
     trailerKey: String? = null,
     reduceMotion: Boolean = false,
+    trailerSound: Boolean = false,
     onTrailerFailed: () -> Unit = {},
 ) {
     Box(modifier.fillMaxSize()) {
@@ -135,7 +136,7 @@ fun SpotlightBackdrop(
             val alpha by animateFloatAsState(if (waited && playing) 1f else 0f, tween(900), label = "trailerAlpha")
             TrailerPlayer(
                 videoKey = trailerKey,
-                muted = true,
+                muted = !trailerSound,
                 onPlaying = { playing = true },
                 onFailed = onTrailerFailed,
                 modifier = Modifier
