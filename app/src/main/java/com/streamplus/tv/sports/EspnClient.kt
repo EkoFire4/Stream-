@@ -103,6 +103,15 @@ class EspnClient(private val http: OkHttpClient) {
         json.decodeFromString<ScoreboardDto>(body).events.mapNotNull { it.toGame(league) }
     }
 
+    /** Key events and team stats for one game, from ESPN's game summary. */
+    suspend fun matchDetail(game: Game): MatchDetail = withContext(Dispatchers.IO) {
+        val league = game.league
+        val body = get("https://site.api.espn.com/apis/site/v2/sports/${league.sport}/${league.slug}/summary?event=${game.id}")
+        val root = json.parseToJsonElement(body) as? JsonObject
+            ?: return@withContext MatchDetail(emptyList(), emptyList(), null)
+        MatchCentreParser.parse(root, game)
+    }
+
     suspend fun standings(league: League): List<StandingsGroup> = withContext(Dispatchers.IO) {
         val body = get("https://site.api.espn.com/apis/v2/sports/${league.sport}/${league.slug}/standings")
         val root = json.parseToJsonElement(body) as? JsonObject ?: return@withContext emptyList()

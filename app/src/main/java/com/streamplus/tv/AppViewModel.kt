@@ -32,6 +32,7 @@ import com.streamplus.tv.sports.EspnClient
 import com.streamplus.tv.sports.Game
 import com.streamplus.tv.sports.League
 import com.streamplus.tv.sports.Match
+import com.streamplus.tv.sports.MatchDetail
 import com.streamplus.tv.sports.SportsIntel
 import com.streamplus.tv.sports.StandingsGroup
 import java.io.BufferedInputStream
@@ -90,6 +91,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val http = OkHttpClient()
     private val espn = EspnClient(http)
     private val trailerCache = ConcurrentHashMap<String, String>()
+    private val matchCache = ConcurrentHashMap<String, MatchDetail>()
     private val streamHealth = StreamHealth()
     private val stalker = StalkerClient(http)
     private val recorder = Recorder(http)
@@ -201,6 +203,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
         }
+    }
+
+    /** Finished games are cached; live and upcoming ones are fetched fresh each time. */
+    suspend fun matchDetail(game: Game): MatchDetail? {
+        if (game.state == "post") matchCache[game.key]?.let { return it }
+        val result = runCatching { espn.matchDetail(game) }.getOrNull() ?: return null
+        if (game.state == "post" && !result.isEmpty) matchCache[game.key] = result
+        return result
     }
 
     suspend fun trailerFor(title: Title): String? {

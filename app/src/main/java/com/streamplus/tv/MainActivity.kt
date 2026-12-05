@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +32,8 @@ import com.streamplus.tv.ui.CinemaScreen
 import com.streamplus.tv.ui.GuideScreen
 import com.streamplus.tv.ui.HomeScreen
 import com.streamplus.tv.ui.LiveTvScreen
+import com.streamplus.tv.ui.LocalOpenMatch
+import com.streamplus.tv.ui.MatchCentreScreen
 import com.streamplus.tv.ui.Palette
 import com.streamplus.tv.ui.PlayerScreen
 import com.streamplus.tv.ui.RecordingsScreen
@@ -52,6 +55,7 @@ class MainActivity : ComponentActivity() {
                 var playing by remember { mutableStateOf<Channel?>(null) }
                 var detail by remember { mutableStateOf<AddonItem?>(null) }
                 var screen by rememberSaveable { mutableStateOf(Screen.Home) }
+                var matchGame by remember { mutableStateOf<Game?>(null) }
                 val sidebarFocus = remember { FocusRequester() }
 
                 val channel = playing
@@ -80,7 +84,9 @@ class MainActivity : ComponentActivity() {
                         state.matches[game.key]?.firstOrNull()?.let { playing = it.channel }
                     }
                     val openSettings = { screen = Screen.Settings }
+                    val openMatch: (Game) -> Unit = { matchGame = it }
 
+                    CompositionLocalProvider(LocalOpenMatch provides openMatch) {
                     Box(
                         Modifier
                             .fillMaxSize()
@@ -161,13 +167,26 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                         }
-                        Sidebar(
+                        if (matchGame == null) Sidebar(
                             selected = screen,
                             onSelect = { screen = it },
                             selectedRequester = sidebarFocus,
                             onFocusChange = {},
                             modifier = Modifier.align(Alignment.CenterStart),
                         )
+                        matchGame?.let { game ->
+                            MatchCentreScreen(
+                                game = game,
+                                state = state,
+                                load = viewModel::matchDetail,
+                                onPlay = { channel ->
+                                    matchGame = null
+                                    playing = channel
+                                },
+                                onClose = { matchGame = null },
+                            )
+                        }
+                    }
                     }
                 }
             }
