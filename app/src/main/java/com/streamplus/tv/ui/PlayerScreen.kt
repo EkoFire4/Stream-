@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -30,6 +32,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -43,9 +46,12 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
+import coil.compose.AsyncImage
+import com.streamplus.tv.epg.Programme
 import com.streamplus.tv.iptv.Channel
 import com.streamplus.tv.iptv.StalkerLink
 import com.streamplus.tv.playback.PlayExtras
+import com.streamplus.tv.playback.PlayerInfo
 import com.streamplus.tv.playback.UpNextPlay
 import com.streamplus.tv.playback.UpNexts
 import kotlinx.coroutines.delay
@@ -83,6 +89,8 @@ fun PlayerScreen(
     subtitleStyle: String = "classic",
     pip: Boolean = false,
     backgroundAudio: Boolean = false,
+    /** What is on now and next for this channel at the given time, for the guide line. */
+    guide: (Long) -> Pair<Programme?, Programme?> = { null to null },
 ) {
     val context = LocalContext.current
     val player = remember {
@@ -162,6 +170,16 @@ fun PlayerScreen(
     var sleepDeadline by remember { mutableStateOf(0L) }
     var sleepTick by remember { mutableStateOf(System.currentTimeMillis()) }
     val optionsFocus = remember { FocusRequester() }
+    var titleRequest by remember { mutableIntStateOf(0) }
+    var subsOn by remember(channel.url) { mutableStateOf(subtitleLanguage != "off") }
+    var guideTick by remember(channel.url) { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(channel.url) {
+        while (true) {
+            guideTick = System.currentTimeMillis()
+            delay(15_000)
+        }
+    }
+    val onAir = remember(guideTick, channel.url) { if (channel.live) guide(guideTick) else (null to null) }
 
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var sameFailures by remember(channel.url) { mutableIntStateOf(0) }
@@ -311,8 +329,8 @@ fun PlayerScreen(
             }
         }
     }
-    LaunchedEffect(channel.url) {
-        delay(4000)
+    LaunchedEffect(channel.url, titleRequest) {
+        delay(6000)
         showTitle = false
     }
 
@@ -398,6 +416,13 @@ fun PlayerScreen(
                 when (event.nativeKeyEvent.keyCode) {
                     // Menu, Info, Settings and the red button all open the options.
                     82, 165, 176, 183 -> { showOptions = !showOptions; true }
+                    // Up, with the playback bar hidden, opens them too: Google TV remotes have no Menu key.
+                    19 -> if (!showOptions && playerView?.isControllerFullyVisible != true && !showSkip && !showEndCard) {
+                        showOptions = true
+                        true
+                    } else false
+                    // OK brings the channel bar back along with the playback bar.
+                    23, 66 -> { if (!showOptions) { showTitle = true; titleRequest += 1 }; false }
                     // Last channel key, or 0 on the number pad.
                     229, 7, 144 -> if (onFlip != null && channel.live && !showOptions) { onFlip(); true } else false
                     else -> false
@@ -428,21 +453,58 @@ fun PlayerScreen(
         )
 
         AnimatedVisibility(
-            visible = showTitle && !pip,
+            visible = (showTitle || showOptions) && !pip,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.TopStart),
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent)))
                     .padding(horizontal = 48.dp, vertical = 32.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (channel.live) LiveBadge()
-                Text(channel.name, color = Palette.TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Medium)
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (!channel.logo.isNullOrBlank()) {
+                        AsyncImage(
+                            model = channel.logo,
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.height(48.dp).width(84.dp),
+                        )
+                    }
+                    if (channel.live) LiveBadge()
+                    Text(channel.name, color = Palette.TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Medium)
+                }
+                if (channel.live) {
+                    val nowShow = onAir.first
+                    val nextShow = onAir.second
+                    if (nowShow != null) {
+                        Text(
+                            "${PlayerInfo.clock(nowShow.start)} - ${PlayerInfo.clock(nowShow.stop)}   ${nowShow.title}   (${PlayerInfo.minutesLeft(nowShow.stop, guideTick)} min left)",
+                            color = Palette.TextPrimary,
+                            fontSize = 18.sp,
+                        )
+                        Box(Modifier.fillMaxWidth(0.4f).height(4.dp).background(Palette.Border, RoundedCornerShape(2.dp))) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth(PlayerInfo.progress(nowShow.start, nowShow.stop, guideTick))
+                                    .height(4.dp)
+                                    .background(Palette.Gold, RoundedCornerShape(2.dp)),
+                            )
+                        }
+                    }
+                    if (nextShow != null) {
+                        Text("Next  ${PlayerInfo.clock(nextShow.start)}   ${nextShow.title}", color = Palette.TextSecondary, fontSize = 16.sp)
+                    }
+                    if (nowShow == null && nextShow == null) {
+                        Text("No guide information for this channel", color = Palette.TextSecondary, fontSize = 16.sp)
+                    }
+                    if (!showOptions) {
+                        Text("Press Up or Menu for options", color = Palette.TextSecondary, fontSize = 13.sp)
+                    }
+                }
             }
         }
 
@@ -517,6 +579,21 @@ fun PlayerScreen(
                         sleepTick = System.currentTimeMillis()
                     },
                     modifier = Modifier.focusRequester(optionsFocus),
+                )
+                Pill(
+                    "Subtitles: " + if (subsOn) "On" else "Off",
+                    onClick = {
+                        subsOn = !subsOn
+                        val builder = player.trackSelectionParameters.buildUpon()
+                            .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, !subsOn)
+                        if (subsOn) {
+                            // Without a preferred language nothing picks a track, so take the first one the stream has.
+                            val group = player.currentTracks.groups.firstOrNull { it.type == androidx.media3.common.C.TRACK_TYPE_TEXT && it.isSupported }
+                            if (group != null) builder.setOverrideForType(androidx.media3.common.TrackSelectionOverride(group.mediaTrackGroup, 0))
+                            else notice = "This stream has no subtitles"
+                        }
+                        player.trackSelectionParameters = builder.build()
+                    },
                 )
                 if (onFlip != null && channel.live) {
                     Pill("Previous channel", onClick = { showOptions = false; onFlip() })
