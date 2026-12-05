@@ -20,6 +20,7 @@ import com.streamplus.tv.epg.XmltvParser
 import com.streamplus.tv.iptv.Channel
 import com.streamplus.tv.iptv.CatchupInfo
 import com.streamplus.tv.iptv.ChannelLinks
+import com.streamplus.tv.iptv.ChannelSafety
 import com.streamplus.tv.iptv.M3uParser
 import com.streamplus.tv.iptv.Playlists
 import com.streamplus.tv.iptv.StalkerAccount
@@ -534,6 +535,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         http.newCall(Request.Builder().url(url).build()).execute().use { response ->
                             if (!response.isSuccessful) error("Playlist returned ${response.code}")
                             M3uParser.parse(response.body?.string().orEmpty())
+                                .also { if (it.isEmpty()) error("Playlist came back empty (a VPN can make providers block you)") }
                         }
                     }
                 }
@@ -543,7 +545,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val merged = Playlists.merge(results.mapNotNull { it.getOrNull() })
             val now = System.currentTimeMillis()
             val channels = if (settings.hideDeadChannels) {
-                merged.filter { streamHealth.status(it.url, now) != StreamHealth.Status.Bad }
+                ChannelSafety.hideDead(merged, streamHealth, now)
             } else {
                 merged
             }
@@ -557,7 +559,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             _state.update {
                 // When every playlist fails, keep what was on screen instead of blanking it.
-                it.copy(channels = if (failed.size == results.size) it.channels else channels, message = message)
+                it.copy(channels = if (failed.size == results.size) it.channels else ChannelSafety.keepPrevious(it.channels, channels), message = message)
             }
             recomputeMatches()
             if (failed.size != results.size) loadCatchup(urls, channels)
