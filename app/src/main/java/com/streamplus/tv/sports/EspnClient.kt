@@ -127,22 +127,33 @@ private fun JsonElement?.dbl(): Double? = (this as? JsonPrimitive)?.doubleOrNull
  * Reads ESPN's unofficial JSON. These endpoints are undocumented and can change
  * without notice, so every field is optional and parsing is lenient.
  */
-class EspnClient(private val http: OkHttpClient) {
+class EspnClient(private val http: OkHttpClient, private val direct: () -> OkHttpClient? = { null }) {
     private val json = Json {
         ignoreUnknownKeys = true
         isLenient = true
     }
 
-    private fun get(url: String): String =
-        http.newCall(
+    private fun fetch(client: OkHttpClient, url: String): String =
+        client.newCall(
             Request.Builder().url(url)
                 .header("User-Agent", "Mozilla/5.0 (Linux; Android TV) Sportiva")
                 .header("Accept", "application/json")
                 .build(),
         ).execute().use { response ->
+            if (response.code == 403) error("ESPN refused this connection (403). A VPN address is the usual cause")
             if (!response.isSuccessful) error("ESPN returned ${response.code}")
             response.body?.string() ?: error("ESPN returned an empty response")
         }
+
+    /** Tries the connection underneath a VPN first, because ESPN blocks VPN addresses, then the normal one. */
+    private fun get(url: String): String {
+        val outside = runCatching { direct() }.getOrNull()
+        if (outside != null) {
+            val body = runCatching { fetch(outside, url) }.getOrNull()
+            if (body != null) return body
+        }
+        return fetch(http, url)
+    }
 
     /** [days] above 1 asks for that many days starting today (ESPN's `dates` range). */
     suspend fun scoreboard(league: League, days: Int = 1): List<Game> = withContext(Dispatchers.IO) {
