@@ -49,6 +49,7 @@ fun SettingsScreen(
     onOpenRecordings: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
     onSetPin: (String?) -> Unit = {},
+    onOpenGuideFix: () -> Unit = {},
 ) {
     // 0 none, 1 check current PIN to change, 2 check current PIN to remove, 3 choose, 4 repeat
     var pinStep by remember { mutableStateOf(0) }
@@ -408,6 +409,17 @@ fun SettingsScreen(
 
                 SectionTitle("Recordings")
                 Pill("Open recordings", onClick = onOpenRecordings)
+
+                SectionTitle("Guide quality")
+                val guide = state.epg
+                if (guide == null) {
+                    Text("Add a guide (XMLTV) link above to see which channels have listings.", color = Palette.TextSecondary, fontSize = 14.sp)
+                } else {
+                    val live = state.channels.filter { it.live }
+                    val missing = live.count { guide.idFor(it) == null }
+                    Text("${live.size - missing} of ${live.size} live channels have guide data.", color = Palette.TextSecondary, fontSize = 14.sp)
+                }
+                Pill("Fix guide matches", onClick = onOpenGuideFix)
 
                 SectionTitle("Troubleshooting")
                 Pill("Open diagnostics", onClick = onOpenDiagnostics)

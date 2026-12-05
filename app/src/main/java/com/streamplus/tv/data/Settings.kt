@@ -46,6 +46,7 @@ data class AppSettings(
     val lockedGroups: List<String> = emptyList(),
     val lockedChannels: List<String> = emptyList(),
     val channelOverrides: List<String> = emptyList(),
+    val guideMap: List<String> = emptyList(),
     val cardSize: String = "standard",
     val cardShape: String = "rounded",
     val cardTitles: Boolean = true,
@@ -131,6 +132,7 @@ class SettingsStore(context: Context) {
             lockedGroups = prefs.getString("locked_groups", "").orEmpty().lines().filter { it.isNotBlank() },
             lockedChannels = prefs.getString("locked_channels", "").orEmpty().lines().filter { it.isNotBlank() },
             channelOverrides = prefs.getString("channel_overrides", "").orEmpty().lines().filter { it.isNotBlank() },
+            guideMap = prefs.getString("guide_map", "").orEmpty().lines().filter { it.isNotBlank() },
             cardSize = prefs.getString("card_size", defaults.cardSize).orEmpty().ifBlank { defaults.cardSize },
             cardShape = prefs.getString("card_shape", defaults.cardShape).orEmpty().ifBlank { defaults.cardShape },
             cardTitles = prefs.getBoolean("card_titles", defaults.cardTitles),
@@ -180,6 +182,7 @@ class SettingsStore(context: Context) {
             .putString("locked_groups", settings.lockedGroups.joinToString("\n"))
             .putString("locked_channels", settings.lockedChannels.joinToString("\n"))
             .putString("channel_overrides", settings.channelOverrides.joinToString("\n"))
+            .putString("guide_map", settings.guideMap.joinToString("\n"))
             .putString("card_size", settings.cardSize)
             .putString("card_shape", settings.cardShape)
             .putBoolean("card_titles", settings.cardTitles)
