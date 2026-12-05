@@ -11,7 +11,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -47,6 +50,8 @@ fun FocusCard(
     container: Color = Palette.Surface,
     focusedContainer: Color = Palette.SurfaceHigh,
     focusScale: Float = 1.07f,
+    borderColor: Color = Palette.Border,
+    onFocus: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -61,10 +66,13 @@ fun FocusCard(
             .background(if (focused) focusedContainer else container)
             .border(
                 width = if (focused) 2.dp else 1.dp,
-                color = if (focused) Palette.TextPrimary else Palette.Border,
+                color = if (focused) Palette.TextPrimary else borderColor,
                 shape = shape,
             )
-            .onFocusChanged { focused = it.isFocused }
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) onFocus?.invoke()
+            }
             .clickable(onClick = onClick),
         content = content,
     )
@@ -151,6 +159,31 @@ fun TeamLogo(url: String?, name: String, size: Dp) {
             )
         }
     }
+}
+
+@Composable
+fun FocusRow(
+    modifier: Modifier = Modifier,
+    highlight: Boolean = false,
+    content: @Composable RowScope.() -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(
+                when {
+                    focused -> Palette.SurfaceHigh
+                    highlight -> Palette.Gold.copy(alpha = 0.08f)
+                    else -> Color.Transparent
+                }
+            )
+            .onFocusChanged { focused = it.isFocused }
+            .focusable()
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
 }
 
 @Composable

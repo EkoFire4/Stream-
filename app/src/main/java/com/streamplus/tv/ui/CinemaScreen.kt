@@ -1,0 +1,234 @@
+package com.streamplus.tv.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
+import coil.compose.AsyncImage
+import com.streamplus.tv.UiState
+import com.streamplus.tv.media.Title
+import kotlinx.coroutines.delay
+
+@Composable
+fun CinemaScreen(
+    isTv: Boolean,
+    state: UiState,
+    trailerFor: suspend (Title) -> String?,
+    onOpenSettings: () -> Unit,
+) {
+    if (state.settings.tmdbKey.isBlank()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(48.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            Text(
+                if (isTv) "Series" else "Movies",
+                color = Palette.TextPrimary,
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            PromptCard(
+                title = "Add your TMDB key",
+                body = "Movies and series use free data from The Movie Database, with trailers that play on their own. Add an API key in Settings, or send it from your phone.",
+                action = "Open settings",
+                onAction = onOpenSettings,
+            )
+        }
+    } else {
+        CinemaContent(isTv, state, trailerFor)
+    }
+}
+
+@Composable
+private fun CinemaContent(
+    isTv: Boolean,
+    state: UiState,
+    trailerFor: suspend (Title) -> String?,
+) {
+    val trending = if (isTv) state.trendingSeries else state.trendingMovies
+    val popular = if (isTv) state.popularSeries else state.popularMovies
+    var tab by remember { mutableIntStateOf(0) }
+    val list = if (tab == 0) trending else popular
+    var selected by remember(isTv, tab) { mutableStateOf<Title?>(null) }
+    val current = selected ?: list.firstOrNull()
+    var trailer by remember { mutableStateOf<String?>(null) }
+    var showTrailer by remember { mutableStateOf(false) }
+    var fullscreen by remember { mutableStateOf(false) }
+
+    LaunchedEffect(current?.id, isTv) {
+        trailer = null
+        showTrailer = false
+        val title = current ?: return@LaunchedEffect
+        delay(1200)
+        val key = trailerFor(title)
+        trailer = key
+        if (key != null) {
+            delay(2500)
+            showTrailer = true
+        }
+    }
+    BackHandler(enabled = fullscreen) { fullscreen = false }
+
+    val trailerAlpha by animateFloatAsState(if (showTrailer) 1f else 0f, tween(900), label = "trailerAlpha")
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Palette.Background)
+    ) {
+        current?.backdropUrl?.let { url ->
+            AsyncImage(
+                model = url,
+                contentDescription = current.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        trailer?.let { key ->
+            TrailerPlayer(
+                videoKey = key,
+                muted = !fullscreen,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = trailerAlpha },
+            )
+        }
+
+        if (!fullscreen) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0f to Color.Transparent,
+                                0.4f to Color.Transparent,
+                                1f to Palette.Background.copy(alpha = 0.97f),
+                            )
+                        )
+                    )
+            )
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            colorStops = arrayOf(
+                                0f to Palette.Background.copy(alpha = 0.9f),
+                                0.55f to Color.Transparent,
+                            )
+                        )
+                    )
+            )
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 48.dp, end = 48.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (current == null) {
+                    Text(
+                        state.cinemaMessage ?: "Loading…",
+                        color = Palette.TextSecondary,
+                        fontSize = 18.sp,
+                    )
+                } else {
+                    Text(
+                        current.name,
+                        color = Palette.TextPrimary,
+                        fontSize = 42.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        listOf(
+                            if (current.rating > 0) "%.1f rating".format(current.rating) else "",
+                            current.year,
+                            if (isTv) "Series" else "Movie",
+                        ).filter { it.isNotBlank() }.joinToString("  ·  "),
+                        color = Palette.Gold,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        current.overview,
+                        color = Palette.TextSecondary,
+                        fontSize = 16.sp,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.width(640.dp),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Pill("Trending", onClick = { tab = 0 }, primary = tab == 0)
+                    Pill("Popular", onClick = { tab = 1 }, primary = tab == 1)
+                }
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    contentPadding = PaddingValues(vertical = 14.dp, horizontal = 4.dp),
+                ) {
+                    items(list) { title ->
+                        FocusCard(
+                            onClick = { if (trailer != null) fullscreen = true },
+                            onFocus = { selected = title },
+                            modifier = Modifier
+                                .width(132.dp)
+                                .height(198.dp),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            if (title.posterUrl != null) {
+                                AsyncImage(
+                                    model = title.posterUrl,
+                                    contentDescription = title.name,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                Text(
+                                    title.name,
+                                    color = Palette.TextPrimary,
+                                    fontSize = 14.sp,
+                                    modifier = Modifier.padding(12.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

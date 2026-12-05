@@ -1,15 +1,33 @@
 package com.streamplus.tv
 
 import android.app.Application
-import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.streamplus.tv.data.AppSettings
+import com.streamplus.tv.data.SettingsStore
+import com.streamplus.tv.epg.EpgIndex
+import com.streamplus.tv.epg.XmltvParser
 import com.streamplus.tv.iptv.Channel
 import com.streamplus.tv.iptv.M3uParser
+import com.streamplus.tv.media.Title
+import com.streamplus.tv.pairing.PairingServer
+import fi.iki.elonen.NanoHTTPD
+import com.streamplus.tv.media.TmdbClient
 import com.streamplus.tv.sports.EspnClient
 import com.streamplus.tv.sports.Game
 import com.streamplus.tv.sports.League
+import com.streamplus.tv.sports.Match
+import com.streamplus.tv.sports.SportsIntel
+import com.streamplus.tv.sports.StandingsGroup
+import java.io.BufferedInputStream
+import java.io.InputStream
+import java.util.concurrent.ConcurrentHashMap
+import java.util.zip.GZIPInputStream
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,59 +38,139 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 data class UiState(
-    val playlistUrl: String = "",
+    val settings: AppSettings = AppSettings(),
     val channels: List<Channel> = emptyList(),
     val games: List<Game> = emptyList(),
+    val epg: EpgIndex? = null,
+    val matches: Map<String, List<Match>> = emptyMap(),
+    val standings: Map<League, List<StandingsGroup>> = emptyMap(),
+    val standingsLoading: Boolean = false,
+    val trendingMovies: List<Title> = emptyList(),
+    val trendingSeries: List<Title> = emptyList(),
+    val popularMovies: List<Title> = emptyList(),
+    val popularSeries: List<Title> = emptyList(),
     val message: String? = null,
+    val cinemaMessage: String? = null,
+    val pairUrl: String? = null,
+    val pairMessage: String? = null,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
-    private val prefs = app.getSharedPreferences("stream_plus", Context.MODE_PRIVATE)
+    private val store = SettingsStore(app)
     private val http = OkHttpClient()
     private val espn = EspnClient(http)
+    private val trailerCache = ConcurrentHashMap<String, String>()
 
-    private val followedLeagues = listOf(League.PREMIER_LEAGUE, League.NFL, League.NBA)
-
-    private val _state = MutableStateFlow(
-        UiState(playlistUrl = prefs.getString(KEY_PLAYLIST, "").orEmpty())
-    )
+    private val _state = MutableStateFlow(UiState(settings = store.load()))
     val state: StateFlow<UiState> = _state.asStateFlow()
 
+    private var server: PairingServer? = null
+
+    private fun startPairing() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val ip = PairingServer.localIp() ?: return@launch
+            for (port in 8765..8768) {
+                val candidate = PairingServer(
+                    port = port,
+                    currentSettings = { _state.value.settings },
+                    onUpdate = { updated ->
+                        viewModelScope.launch {
+                            saveSettings(updated)
+                            _state.update { it.copy(pairMessage = "Updated from your phone") }
+                        }
+                    },
+                )
+                val started = runCatching { candidate.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false) }.isSuccess
+                if (started) {
+                    server = candidate
+                    _state.update { it.copy(pairUrl = "http://$ip:$port/?k=${candidate.token}") }
+                    return@launch
+                }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        server?.stop()
+    }
+
     init {
-        refresh()
+        startPairing()
+        refreshAll()
+        viewModelScope.launch {
+            while (true) {
+                delay(60_000)
+                loadGames()
+            }
+        }
     }
 
-    fun setPlaylistUrl(url: String) {
-        val clean = url.trim()
-        prefs.edit().putString(KEY_PLAYLIST, clean).apply()
-        _state.update { it.copy(playlistUrl = clean) }
-        loadChannels()
-    }
-
-    fun refresh() {
+    fun refreshAll() {
         loadGames()
         loadChannels()
+        loadEpg()
+        loadCinema()
+    }
+
+    fun saveSettings(new: AppSettings) {
+        val old = _state.value.settings
+        store.save(new)
+        _state.update { it.copy(settings = new) }
+        if (new.leagues != old.leagues) loadGames()
+        if (new.playlistUrl != old.playlistUrl) loadChannels()
+        if (new.epgUrl != old.epgUrl) loadEpg()
+        if (new.tmdbKey != old.tmdbKey) loadCinema()
+    }
+
+    fun loadStandings(league: League) {
+        if (_state.value.standings.containsKey(league)) return
+        viewModelScope.launch {
+            _state.update { it.copy(standingsLoading = true) }
+            val result = runCatching { espn.standings(league) }.getOrDefault(emptyList())
+            _state.update {
+                it.copy(
+                    standings = if (result.isNotEmpty()) it.standings + (league to result) else it.standings,
+                    standingsLoading = false,
+                )
+            }
+        }
+    }
+
+    suspend fun trailerFor(title: Title): String? {
+        val cacheKey = "${title.isTv}-${title.id}"
+        trailerCache[cacheKey]?.let { return it.ifEmpty { null } }
+        val key = _state.value.settings.tmdbKey
+        if (key.isBlank()) return null
+        val result = runCatching { TmdbClient(http, key).trailerKey(title) }
+        if (result.isSuccess) trailerCache[cacheKey] = result.getOrNull().orEmpty()
+        return result.getOrNull()
     }
 
     private fun loadGames() {
         viewModelScope.launch {
-            val games = followedLeagues.flatMap { league ->
-                runCatching { espn.scoreboard(league) }.getOrDefault(emptyList())
+            val selected = League.values().filter { it.name in _state.value.settings.leagues }
+            val games = coroutineScope {
+                selected.map { league ->
+                    async { runCatching { espn.scoreboard(league) }.getOrDefault(emptyList()) }
+                }.awaitAll().flatten()
             }
-            _state.update { it.copy(games = games.sortedBy { g ->
+            val sorted = games.sortedBy { g ->
                 when (g.state) {
                     "in" -> 0
                     "pre" -> 1
                     else -> 2
                 }
-            }) }
+            }
+            _state.update { it.copy(games = sorted) }
+            recomputeMatches()
         }
     }
 
     private fun loadChannels() {
-        val url = _state.value.playlistUrl
+        val url = _state.value.settings.playlistUrl
         if (url.isBlank()) {
             _state.update { it.copy(channels = emptyList(), message = null) }
+            recomputeMatches()
             return
         }
         viewModelScope.launch {
@@ -92,13 +190,103 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                             message = if (channels.isEmpty()) "No channels found in that playlist" else null,
                         )
                     },
-                    onFailure = { e -> it.copy(message = "Could not load playlist: ${e.message}") },
+                    onFailure = { e -> it.copy(message = "Couldn't load your playlist: ${e.message}") },
+                )
+            }
+            recomputeMatches()
+        }
+    }
+
+    private fun loadEpg() {
+        val url = _state.value.settings.epgUrl
+        if (url.isBlank()) {
+            _state.update { it.copy(epg = null) }
+            recomputeMatches()
+            return
+        }
+        viewModelScope.launch {
+            val index = runCatching {
+                withContext(Dispatchers.IO) {
+                    http.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                        if (!response.isSuccessful) error("Guide returned ${response.code}")
+                        val body = response.body ?: error("Guide was empty")
+                        XmltvParser.parse(maybeGunzip(body.byteStream()), System.currentTimeMillis())
+                    }
+                }
+            }.getOrNull()
+            _state.update { it.copy(epg = index) }
+            recomputeMatches()
+        }
+    }
+
+    private fun maybeGunzip(raw: InputStream): InputStream {
+        val buffered = BufferedInputStream(raw)
+        buffered.mark(2)
+        val b1 = buffered.read()
+        val b2 = buffered.read()
+        buffered.reset()
+        return if (b1 == 0x1f && b2 == 0x8b) GZIPInputStream(buffered) else buffered
+    }
+
+    private fun loadCinema() {
+        val key = _state.value.settings.tmdbKey
+        if (key.isBlank()) {
+            _state.update {
+                it.copy(
+                    trendingMovies = emptyList(),
+                    trendingSeries = emptyList(),
+                    popularMovies = emptyList(),
+                    popularSeries = emptyList(),
+                    cinemaMessage = null,
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            val client = TmdbClient(http, key)
+            val result = runCatching {
+                coroutineScope {
+                    val a = async { client.trending(false) }
+                    val b = async { client.trending(true) }
+                    val c = async { client.popular(false) }
+                    val d = async { client.popular(true) }
+                    listOf(a.await(), b.await(), c.await(), d.await())
+                }
+            }
+            _state.update {
+                result.fold(
+                    onSuccess = { lists ->
+                        it.copy(
+                            trendingMovies = lists[0],
+                            trendingSeries = lists[1],
+                            popularMovies = lists[2],
+                            popularSeries = lists[3],
+                            cinemaMessage = null,
+                        )
+                    },
+                    onFailure = { e -> it.copy(cinemaMessage = e.message ?: "Couldn't load movies and series") },
                 )
             }
         }
     }
 
-    private companion object {
-        const val KEY_PLAYLIST = "playlist_url"
+    private fun recomputeMatches() {
+        viewModelScope.launch(Dispatchers.Default) {
+            val s = _state.value
+            val epg = s.epg
+            val byEpg: Map<String, List<Channel>> = if (epg == null) {
+                emptyMap()
+            } else {
+                s.channels
+                    .mapNotNull { c -> epg.idFor(c)?.let { id -> id to c } }
+                    .groupBy({ it.first }, { it.second })
+            }
+            val now = System.currentTimeMillis()
+            val matches = s.games
+                .filter { it.state != "post" }
+                .associate { it.key to SportsIntel.matchGame(it, s.channels, epg, byEpg, now) }
+                .filterValues { it.isNotEmpty() }
+            _state.update { it.copy(matches = matches) }
+        }
     }
 }

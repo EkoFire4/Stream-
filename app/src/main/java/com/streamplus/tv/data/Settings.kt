@@ -1,0 +1,45 @@
+package com.streamplus.tv.data
+
+import android.content.Context
+
+data class AppSettings(
+    val playlistUrl: String = "",
+    val epgUrl: String = "",
+    val tmdbKey: String = "",
+    val leagues: Set<String> = setOf("PREMIER_LEAGUE", "NFL", "NBA"),
+    val favoriteTeams: List<String> = emptyList(),
+    val addons: List<String> = emptyList(),
+    val plugins: List<String> = emptyList(),
+)
+
+class SettingsStore(context: Context) {
+    private val prefs = context.getSharedPreferences("stream_plus", Context.MODE_PRIVATE)
+
+    fun load(): AppSettings {
+        val defaults = AppSettings()
+        return AppSettings(
+            playlistUrl = prefs.getString("playlist_url", "").orEmpty(),
+            epgUrl = prefs.getString("epg_url", "").orEmpty(),
+            tmdbKey = prefs.getString("tmdb_key", "").orEmpty(),
+            leagues = prefs.getStringSet("leagues", null)?.toSet() ?: defaults.leagues,
+            favoriteTeams = prefs.getString("teams", "").orEmpty()
+                .split(',')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() },
+            addons = prefs.getString("addons", "").orEmpty().lines().filter { it.isNotBlank() },
+            plugins = prefs.getString("plugins", "").orEmpty().lines().filter { it.isNotBlank() },
+        )
+    }
+
+    fun save(settings: AppSettings) {
+        prefs.edit()
+            .putString("playlist_url", settings.playlistUrl.trim())
+            .putString("epg_url", settings.epgUrl.trim())
+            .putString("tmdb_key", settings.tmdbKey.trim())
+            .putStringSet("leagues", settings.leagues)
+            .putString("teams", settings.favoriteTeams.joinToString(","))
+            .putString("addons", settings.addons.joinToString("\n"))
+            .putString("plugins", settings.plugins.joinToString("\n"))
+            .apply()
+    }
+}

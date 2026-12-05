@@ -4,16 +4,35 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.darkColorScheme
 import com.streamplus.tv.iptv.Channel
+import com.streamplus.tv.sports.Game
+import com.streamplus.tv.ui.CinemaScreen
 import com.streamplus.tv.ui.HomeScreen
+import com.streamplus.tv.ui.LiveTvScreen
+import com.streamplus.tv.ui.Palette
 import com.streamplus.tv.ui.PlayerScreen
+import com.streamplus.tv.ui.Screen
+import com.streamplus.tv.ui.SettingsScreen
+import com.streamplus.tv.ui.Sidebar
+import com.streamplus.tv.ui.SidebarCollapsedWidth
+import com.streamplus.tv.ui.SportsScreen
 
 class MainActivity : ComponentActivity() {
     private val viewModel: AppViewModel by viewModels()
@@ -24,17 +43,79 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 val state by viewModel.state.collectAsStateWithLifecycle()
                 var playing by remember { mutableStateOf<Channel?>(null) }
+                var screen by rememberSaveable { mutableStateOf(Screen.Home) }
+                val sidebarFocus = remember { FocusRequester() }
 
                 val channel = playing
                 if (channel != null) {
                     PlayerScreen(channel = channel, onBack = { playing = null })
                 } else {
-                    HomeScreen(
-                        state = state,
-                        onSavePlaylist = viewModel::setPlaylistUrl,
-                        onRefresh = viewModel::refresh,
-                        onPlay = { playing = it },
-                    )
+                    val playGame: (Game) -> Unit = { game ->
+                        state.matches[game.key]?.firstOrNull()?.let { playing = it.channel }
+                    }
+                    val openSettings = { screen = Screen.Settings }
+
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(Palette.Background)
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(Palette.Gold.copy(alpha = 0.06f), Color.Transparent),
+                                    radius = 1500f,
+                                )
+                            ),
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .padding(start = SidebarCollapsedWidth),
+                        ) {
+                            when (screen) {
+                                Screen.Home -> HomeScreen(
+                                    state = state,
+                                    onPlay = { playing = it },
+                                    onPlayGame = playGame,
+                                    onRefresh = viewModel::refreshAll,
+                                    onOpenSettings = openSettings,
+                                )
+                                Screen.LiveTv -> LiveTvScreen(
+                                    state = state,
+                                    onPlay = { playing = it },
+                                    onOpenSettings = openSettings,
+                                )
+                                Screen.Sports -> SportsScreen(
+                                    state = state,
+                                    onPlayGame = playGame,
+                                    onLoadStandings = viewModel::loadStandings,
+                                    onOpenSettings = openSettings,
+                                )
+                                Screen.Movies -> CinemaScreen(
+                                    isTv = false,
+                                    state = state,
+                                    trailerFor = viewModel::trailerFor,
+                                    onOpenSettings = openSettings,
+                                )
+                                Screen.Series -> CinemaScreen(
+                                    isTv = true,
+                                    state = state,
+                                    trailerFor = viewModel::trailerFor,
+                                    onOpenSettings = openSettings,
+                                )
+                                Screen.Settings -> SettingsScreen(
+                                    state = state,
+                                    onSave = viewModel::saveSettings,
+                                )
+                            }
+                        }
+                        Sidebar(
+                            selected = screen,
+                            onSelect = { screen = it },
+                            selectedRequester = sidebarFocus,
+                            onFocusChange = {},
+                            modifier = Modifier.align(Alignment.CenterStart),
+                        )
+                    }
                 }
             }
         }

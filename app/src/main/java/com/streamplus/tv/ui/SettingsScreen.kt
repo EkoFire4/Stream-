@@ -1,0 +1,159 @@
+package com.streamplus.tv.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
+import com.streamplus.tv.UiState
+import com.streamplus.tv.data.AppSettings
+import com.streamplus.tv.sports.League
+
+@Composable
+fun SettingsScreen(state: UiState, onSave: (AppSettings) -> Unit) {
+    var draft by remember(state.settings) { mutableStateOf(state.settings) }
+    var teams by remember(state.settings) { mutableStateOf(state.settings.favoriteTeams.joinToString(", ")) }
+    var saved by remember { mutableStateOf(false) }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 48.dp, vertical = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        item(key = "title") {
+            Text("Settings", color = Palette.TextPrimary, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        }
+
+        item(key = "pair") {
+            PairCard(url = state.pairUrl, message = state.pairMessage)
+        }
+
+        item(key = "sources") {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                SectionTitle("Sources")
+                SettingsField("M3U playlist URL", "https://example.com/playlist.m3u", draft.playlistUrl) {
+                    draft = draft.copy(playlistUrl = it)
+                }
+                SettingsField("Guide (XMLTV) URL", "https://example.com/guide.xml", draft.epgUrl) {
+                    draft = draft.copy(epgUrl = it)
+                }
+                SettingsField("TMDB API key", "For movies, series and trailers", draft.tmdbKey) {
+                    draft = draft.copy(tmdbKey = it)
+                }
+            }
+        }
+
+        item(key = "sports") {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                SectionTitle("My sports")
+                SettingsField("My teams", "Arsenal, Lakers, Chiefs", teams) { teams = it }
+                Text("Leagues to follow", color = Palette.TextSecondary, fontSize = 14.sp)
+                League.values().toList().chunked(4).forEach { rowLeagues ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        rowLeagues.forEach { league ->
+                            val on = league.name in draft.leagues
+                            Pill(
+                                label = league.label,
+                                primary = on,
+                                onClick = {
+                                    draft = draft.copy(
+                                        leagues = if (on) draft.leagues - league.name else draft.leagues + league.name,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item(key = "extensions") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionTitle("Addons and plugins")
+                Text(
+                    "Add these from your phone with the code above.",
+                    color = Palette.TextSecondary,
+                    fontSize = 15.sp,
+                )
+                if (draft.addons.isEmpty() && draft.plugins.isEmpty()) {
+                    Text("Nothing added yet.", color = Palette.TextSecondary, fontSize = 15.sp)
+                }
+                draft.addons.forEach { Text("Addon  $it", color = Palette.TextPrimary, fontSize = 14.sp, maxLines = 1) }
+                draft.plugins.forEach { Text("Plugin  $it", color = Palette.TextPrimary, fontSize = 14.sp, maxLines = 1) }
+            }
+        }
+
+        item(key = "save") {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Spacer(Modifier.height(4.dp))
+                Pill(
+                    "Save changes",
+                    primary = true,
+                    onClick = {
+                        onSave(
+                            draft.copy(
+                                favoriteTeams = teams.split(',').map { it.trim() }.filter { it.isNotEmpty() },
+                            )
+                        )
+                        saved = true
+                    },
+                )
+                if (saved) Text("Saved", color = Palette.Gold, fontSize = 15.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsField(label: String, hint: String, value: String, onChange: (String) -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(12.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, color = Palette.TextSecondary, fontSize = 14.sp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(Palette.SurfaceHigh)
+                .border(if (focused) 2.dp else 1.dp, if (focused) Palette.Gold else Palette.Border, shape)
+                .onFocusChanged { focused = it.hasFocus }
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+        ) {
+            if (value.isEmpty()) {
+                Text(hint, color = Palette.TextSecondary, fontSize = 16.sp)
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onChange,
+                singleLine = true,
+                textStyle = TextStyle(color = Palette.TextPrimary, fontSize = 16.sp),
+                cursorBrush = SolidColor(Palette.Gold),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
