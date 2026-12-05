@@ -10,12 +10,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 
-/** The Sportiva mark: a gold badge with a play triangle and a plus. */
+/** The Sportiva mark: a gold badge with a play triangle and a ball. */
 @Composable
 fun LogoMark(size: Dp, modifier: Modifier = Modifier) {
     Canvas(modifier.size(size)) {
@@ -37,11 +36,11 @@ fun LogoMark(size: Dp, modifier: Modifier = Modifier) {
         drawPath(triangle, dark)
         drawPath(triangle, dark, style = Stroke(width = 0.055f * s, join = StrokeJoin.Round))
 
-        val cx = 0.775f * s
-        val cy = 0.235f * s
-        val arm = 0.075f * s
-        val thickness = 0.038f * s
-        drawLine(dark, Offset(cx - arm, cy), Offset(cx + arm, cy), strokeWidth = thickness, cap = StrokeCap.Round)
-        drawLine(dark, Offset(cx, cy - arm), Offset(cx, cy + arm), strokeWidth = thickness, cap = StrokeCap.Round)
+        drawCircle(
+            color = dark,
+            radius = 0.085f * s,
+            center = Offset(0.775f * s, 0.235f * s),
+            style = Stroke(width = 0.04f * s),
+        )
     }
 }
