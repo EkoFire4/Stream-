@@ -403,6 +403,9 @@ fun SettingsScreen(
                     }
                 }
 
+                SectionTitle("Backup and restore")
+                Text("Scan the QR code at the top of Settings with your phone. The page it opens has Download backup and Restore buttons, so your setup can move to a new TV. The file holds your playlist logins, so keep it private.", color = Palette.TextSecondary, fontSize = 14.sp)
+
                 SectionTitle("Recordings")
                 Pill("Open recordings", onClick = onOpenRecordings)
 

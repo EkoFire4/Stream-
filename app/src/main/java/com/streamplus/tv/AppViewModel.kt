@@ -150,6 +150,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                             _state.update { it.copy(pairMessage = "Updated from your phone") }
                         }
                     },
+                    exportBackup = ::exportBackup,
+                    onRestore = ::importBackup,
                 )
                 val started = runCatching { candidate.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false) }.isSuccess
                 if (started) {
@@ -159,6 +161,48 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
+    }
+
+    private fun exportBackup(): String {
+        val sections = com.streamplus.tv.backup.Backup.SECTIONS.associateWith { name ->
+            appContext.getSharedPreferences(name, 0).all
+        }
+        return com.streamplus.tv.backup.Backup.encode(sections, System.currentTimeMillis())
+    }
+
+    /** Returns an error message, or null when the backup was put back. Nothing is touched when the file is bad. */
+    private fun importBackup(text: String): String? {
+        val (restored, error) = com.streamplus.tv.backup.Backup.decode(text)
+        if (restored == null) return error ?: "That backup couldn't be read."
+        for ((name, values) in restored.sections) {
+            val edit = appContext.getSharedPreferences(name, 0).edit().clear()
+            for ((key, value) in values) {
+                @Suppress("UNCHECKED_CAST")
+                when (value) {
+                    is String -> edit.putString(key, value)
+                    is Boolean -> edit.putBoolean(key, value)
+                    is Int -> edit.putInt(key, value)
+                    is Long -> edit.putLong(key, value)
+                    is Float -> edit.putFloat(key, value)
+                    is Set<*> -> edit.putStringSet(key, value as Set<String>)
+                }
+            }
+            edit.commit()
+        }
+        val lib = com.streamplus.tv.library.Library.decode(
+            appContext.getSharedPreferences(LIBRARY_PREFS, 0).getString(LIBRARY_KEY, "").orEmpty(),
+        )
+        _state.update {
+            it.copy(
+                settings = store.load(),
+                library = lib.list,
+                watched = lib.watched.toSet(),
+                history = WatchHistory.decode(appContext.getSharedPreferences(HISTORY_PREFS, 0).getString(HISTORY_KEY, "").orEmpty()),
+                pairMessage = "Backup restored from your phone",
+            )
+        }
+        viewModelScope.launch { refreshAll() }
+        return null
     }
 
     override fun onCleared() {
