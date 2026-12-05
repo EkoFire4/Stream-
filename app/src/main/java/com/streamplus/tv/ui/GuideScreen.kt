@@ -32,6 +32,7 @@ import com.streamplus.tv.epg.GuideLayout
 import com.streamplus.tv.epg.GuideSegment
 import com.streamplus.tv.epg.Programme
 import com.streamplus.tv.iptv.Channel
+import com.streamplus.tv.iptv.Xtream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -175,8 +176,24 @@ fun GuideScreen(
                                 is GuideSegment.Cell -> {
                                     val programme = segment.programme
                                     val airing = programme.start <= nowMs && nowMs < programme.stop
+                                    val replay = state.catchup[row.channel.url]?.let { Xtream.catchupUrl(it, programme, nowMs) }
                                     FocusCard(
-                                        onClick = { if (airing) onPlay(row.channel) },
+                                        onClick = {
+                                            if (airing) {
+                                                onPlay(row.channel)
+                                            } else if (replay != null) {
+                                                onPlay(
+                                                    Channel(
+                                                        id = "catchup-${programme.start}-${row.channel.id}",
+                                                        name = "${row.channel.name}: ${programme.title}",
+                                                        url = replay,
+                                                        group = null,
+                                                        logo = row.channel.logo,
+                                                        live = false,
+                                                    ),
+                                                )
+                                            }
+                                        },
                                         onFocus = { selected = row.channel to programme },
                                         modifier = Modifier
                                             .weight(segment.minutes.coerceAtLeast(1f))
@@ -187,7 +204,7 @@ fun GuideScreen(
                                         focusScale = 1.02f,
                                     ) {
                                         Text(
-                                            programme.title,
+                                            if (replay != null) "↺ ${programme.title}" else programme.title,
                                             color = Palette.TextPrimary,
                                             fontSize = 13.sp,
                                             maxLines = 2,

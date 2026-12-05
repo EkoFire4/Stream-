@@ -15,12 +15,14 @@ import com.streamplus.tv.data.SettingsStore
 import com.streamplus.tv.epg.EpgIndex
 import com.streamplus.tv.epg.XmltvParser
 import com.streamplus.tv.iptv.Channel
+import com.streamplus.tv.iptv.CatchupInfo
 import com.streamplus.tv.iptv.ChannelLinks
 import com.streamplus.tv.iptv.M3uParser
 import com.streamplus.tv.iptv.Playlists
 import com.streamplus.tv.iptv.StalkerAccount
 import com.streamplus.tv.iptv.StalkerClient
 import com.streamplus.tv.iptv.StreamHealth
+import com.streamplus.tv.iptv.Xtream
 import com.streamplus.tv.media.Title
 import com.streamplus.tv.pairing.PairingServer
 import fi.iki.elonen.NanoHTTPD
@@ -54,6 +56,7 @@ data class UiState(
     val channels: List<Channel> = emptyList(),
     val games: List<Game> = emptyList(),
     val hubGames: List<Game> = emptyList(),
+    val catchup: Map<String, CatchupInfo> = emptyMap(),
     val hubLoading: Boolean = false,
     val epg: EpgIndex? = null,
     val matches: Map<String, List<Match>> = emptyMap(),
@@ -317,6 +320,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 it.copy(channels = if (failed.size == results.size) it.channels else channels, message = message)
             }
             recomputeMatches()
+            if (failed.size != results.size) loadCatchup(urls, channels)
+        }
+    }
+
+    /** Finds which channels keep a catch-up archive, for playlists that are Xtream logins. */
+    private fun loadCatchup(urls: List<String>, channels: List<Channel>) {
+        val accounts = urls.mapNotNull { Xtream.fromPlaylistUrl(it) }.distinct()
+        if (accounts.isEmpty()) {
+            _state.update { it.copy(catchup = emptyMap()) }
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val found = HashMap<String, CatchupInfo>()
+            for (account in accounts) {
+                val archive = runCatching {
+                    http.newCall(Request.Builder().url(Xtream.apiUrl(account, "get_live_streams")).build()).execute().use { response ->
+                        if (!response.isSuccessful) error("Provider returned ${response.code}")
+                        Xtream.parseArchive(response.body?.string().orEmpty())
+                    }
+                }.getOrDefault(emptyMap())
+                if (archive.isEmpty()) continue
+                for (channel in channels) {
+                    val id = Xtream.streamId(channel.url, account) ?: continue
+                    archive[id]?.let { days -> found[channel.url] = CatchupInfo(account, id, days) }
+                }
+            }
+            _state.update { it.copy(catchup = found) }
         }
     }
 
