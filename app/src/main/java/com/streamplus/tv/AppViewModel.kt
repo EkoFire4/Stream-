@@ -100,6 +100,7 @@ data class UiState(
     val trailerNote: String? = null,
     val probeResults: List<com.streamplus.tv.iptv.ProbeResult> = emptyList(),
     val probing: Boolean = false,
+    val recommendations: List<com.streamplus.tv.recommend.RecRow> = emptyList(),
     val profiles: List<com.streamplus.tv.profiles.Profile> = emptyList(),
     val activeProfile: String = "",
 )
@@ -355,6 +356,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         loadChannels()
         loadEpg()
         loadCinema()
+        refreshRecommendations()
         loadAddons()
     }
 
@@ -417,7 +419,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (new.hideDeadChannels != old.hideDeadChannels) loadChannels()
         if (new.refreshHours != old.refreshHours) scheduleRefresh()
         if (new.epgUrl != old.epgUrl) loadEpg()
-        if (new.tmdbActive != old.tmdbActive) loadCinema()
+        if (new.tmdbActive != old.tmdbActive) { loadCinema(); refreshRecommendations() }
         if (new.addons != old.addons) loadAddons()
         if (new.favoriteTeams != old.favoriteTeams || new.kickoffAlerts != old.kickoffAlerts ||
             new.alertLeadMinutes != old.alertLeadMinutes
@@ -723,6 +725,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val entry = com.streamplus.tv.library.Library.toLibrary(item, System.currentTimeMillis())
         _state.update { it.copy(library = com.streamplus.tv.library.Library.toggle(it.library, entry)) }
         persistLibrary()
+        refreshRecommendations(4_000)
     }
 
     fun setWatched(ids: List<String>, on: Boolean) {
@@ -731,6 +734,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (next == current) return
         _state.update { it.copy(watched = next) }
         persistLibrary()
+        refreshRecommendations(30_000)
     }
 
     /** Called often while something plays, so it does nothing when the mark is already there. */
@@ -1091,6 +1095,39 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val b2 = buffered.read()
         buffered.reset()
         return if (b1 == 0x1f && b2 == 0x8b) GZIPInputStream(buffered) else buffered
+    }
+
+    private var recJob: Job? = null
+    private val tmdbIds = ConcurrentHashMap<String, String>()
+
+    /** Rebuilds the Media suggestions from the library and watched list. Waits [delayMs] so quick changes batch up. */
+    fun refreshRecommendations(delayMs: Long = 0) {
+        recJob?.cancel()
+        recJob = viewModelScope.launch {
+            if (delayMs > 0) delay(delayMs)
+            val st = _state.value
+            val key = st.settings.tmdbActive
+            val seeds = com.streamplus.tv.recommend.Recommend.seeds(st.library, st.watched)
+            if (key.isBlank() || seeds.isEmpty()) {
+                _state.update { it.copy(recommendations = emptyList()) }
+                return@launch
+            }
+            val client = TmdbClient(http, key)
+            val perSeed = coroutineScope {
+                seeds.map { seed ->
+                    async {
+                        runCatching {
+                            val cacheKey = "${seed.imdb}-${seed.isTv}"
+                            val known = tmdbIds[cacheKey] ?: (client.tmdbId(seed.imdb, seed.isTv)?.toString().orEmpty()).also { tmdbIds[cacheKey] = it }
+                            val id = known.toIntOrNull() ?: return@runCatching null
+                            seed to client.recommendations(id, seed.isTv)
+                        }.getOrNull()
+                    }
+                }.awaitAll().filterNotNull()
+            }
+            val rows = com.streamplus.tv.recommend.Recommend.rows(perSeed, st.library.map { it.name })
+            _state.update { it.copy(recommendations = rows) }
+        }
     }
 
     private fun loadCinema() {
