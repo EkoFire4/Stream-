@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.Composable
@@ -47,6 +48,7 @@ import androidx.tv.material3.Text
 
 enum class Screen(val label: String, val icon: ImageVector) {
     Home("Home", Icons.Filled.Home),
+    Search("Search", Icons.Filled.Search),
     LiveTv("Live TV", Icons.Filled.PlayArrow),
     Guide("Guide", Icons.Filled.DateRange),
     Sports("Sports", Icons.Filled.Star),
