@@ -92,7 +92,7 @@ class PairingServer(
         }
         return page(
             """
-            <h1>Stream<span>+</span></h1>
+            <h1>Sportiva<span>.</span></h1>
             <p>Send your links to the TV. Leave a field as it is to keep it.</p>
             <form method="post" action="/?k=$token">
             <label>M3U playlist URL</label>

@@ -70,7 +70,7 @@ fun PlayerScreen(
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(8_000)
             .setReadTimeoutMs(10_000)
-            .setUserAgent("Stream+/0.1")
+            .setUserAgent("Sportiva/0.5")
         val bufferMs = bufferSeconds * 1000
         ExoPlayer.Builder(context)
             .setLoadControl(
