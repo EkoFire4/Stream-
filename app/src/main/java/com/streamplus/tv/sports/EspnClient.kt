@@ -227,9 +227,8 @@ class EspnClient(private val http: OkHttpClient) {
         // Fights and tennis matches: every competition is a two-sided contest.
         val duels = all.filter { it.competitors.size == 2 }
         if (duels.isNotEmpty() && duels.size == all.size) {
-            val single = all.size == 1
             return duels.take(MAX_DUELS).mapNotNull { c ->
-                versus(league, if (single) id else c.id.ifBlank { id }, c.date.ifBlank { date }, c.status ?: status, c, byHomeAway = false)
+                versus(league, c.id.ifBlank { id }, c.date.ifBlank { date }, c.status ?: status, c, byHomeAway = false)
             }
         }
         // Races, golf and other fields: one entry named after the event.
