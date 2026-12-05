@@ -75,4 +75,24 @@ object Xtream {
         val a = info.account
         return "${a.server}/timeshift/${a.user}/${a.pass}/$minutes/${fmt.format(programme.start)}/${info.streamId}.ts"
     }
+
+    /**
+     * Every link worth trying for a programme's recording, most common form first. With
+     * [allowAiring] the programme may still be on, which gives "start over". Providers differ,
+     * so the player tries these one after the other.
+     */
+    fun catchupUrls(info: CatchupInfo, programme: Programme, now: Long, allowAiring: Boolean = false): List<String> {
+        if (!allowAiring && programme.stop > now) return emptyList()
+        if (programme.start > now) return emptyList()
+        if (programme.start < now - info.days * 86_400_000L) return emptyList()
+        val end = if (programme.stop > now) now else programme.stop
+        val minutes = (((if (allowAiring) programme.stop else end) - programme.start + 59_999) / 60_000).toInt().coerceAtLeast(1)
+        val fmt = SimpleDateFormat("yyyy-MM-dd:HH-mm", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+        val start = fmt.format(programme.start)
+        val a = info.account
+        return listOf(
+            "${a.server}/timeshift/${a.user}/${a.pass}/$minutes/$start/${info.streamId}.ts",
+            "${a.server}/streaming/timeshift.php?username=${a.user}&password=${a.pass}&stream=${info.streamId}&start=$start&duration=$minutes",
+        )
+    }
 }

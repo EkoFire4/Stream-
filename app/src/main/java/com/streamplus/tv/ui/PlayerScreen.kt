@@ -23,6 +23,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.nativeKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -72,6 +76,8 @@ fun PlayerScreen(
     onPlayNext: (UpNextPlay) -> Unit = {},
     autoplayNext: Boolean = true,
     skipIntroSeconds: Int = 0,
+    onFlip: (() -> Unit)? = null,
+    extraOptions: List<Pair<String, () -> Unit>> = emptyList(),
 ) {
     val context = LocalContext.current
     val player = remember {
@@ -121,6 +127,11 @@ fun PlayerScreen(
     var loadingNext by remember(channel.url) { mutableStateOf(false) }
     var countdown by remember(channel.url) { mutableIntStateOf(UpNexts.COUNTDOWN_SECONDS) }
     var playerView by remember { mutableStateOf<PlayerView?>(null) }
+    var showOptions by remember { mutableStateOf(false) }
+    var sleepMinutes by remember { mutableIntStateOf(0) }
+    var sleepDeadline by remember { mutableStateOf(0L) }
+    var sleepTick by remember { mutableStateOf(System.currentTimeMillis()) }
+    val optionsFocus = remember { FocusRequester() }
 
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var sameFailures by remember(channel.url) { mutableIntStateOf(0) }
@@ -304,9 +315,44 @@ fun PlayerScreen(
         if (!showSkip && !showEndCard) runCatching { playerView?.requestFocus() }
     }
 
-    BackHandler(onBack = onBack)
+    // Sleep timer: warns for the last half minute, then closes the player.
+    LaunchedEffect(sleepDeadline) {
+        if (sleepDeadline == 0L) return@LaunchedEffect
+        while (true) {
+            val now = System.currentTimeMillis()
+            sleepTick = now
+            if (com.streamplus.tv.playback.SleepTimer.expired(sleepDeadline, now)) {
+                onBack()
+                return@LaunchedEffect
+            }
+            if (com.streamplus.tv.playback.SleepTimer.shouldWarn(sleepDeadline, now)) {
+                notice = "Sleep timer: stopping in ${com.streamplus.tv.playback.SleepTimer.remainingLabel(sleepDeadline, now)}"
+            }
+            delay(1_000)
+        }
+    }
+    LaunchedEffect(showOptions) {
+        if (showOptions) runCatching { optionsFocus.requestFocus() } else runCatching { playerView?.requestFocus() }
+    }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    BackHandler(onBack = onBack)
+    BackHandler(enabled = showOptions) { showOptions = false }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (event.nativeKeyEvent.keyCode) {
+                    // Menu, Info, Settings and the red button all open the options.
+                    82, 165, 176, 183 -> { showOptions = !showOptions; true }
+                    // Last channel key, or 0 on the number pad.
+                    229, 7, 144 -> if (onFlip != null && channel.live && !showOptions) { onFlip(); true } else false
+                    else -> false
+                }
+            },
+    ) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
@@ -387,6 +433,33 @@ fun PlayerScreen(
                     Pill("Play now", onClick = playNextNow, primary = true, modifier = Modifier.focusRequester(nextFocus))
                     Pill("Cancel", onClick = { endCardDismissed = true })
                 }
+            }
+        }
+
+        if (showOptions) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 48.dp)
+                    .background(Color(0xEE0B0F14), RoundedCornerShape(16.dp))
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("Options", color = Palette.Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Pill(
+                    "Sleep timer: " + if (sleepDeadline == 0L) "Off" else com.streamplus.tv.playback.SleepTimer.remainingLabel(sleepDeadline, sleepTick),
+                    onClick = {
+                        sleepMinutes = com.streamplus.tv.playback.SleepTimer.next(sleepMinutes)
+                        sleepDeadline = com.streamplus.tv.playback.SleepTimer.deadline(System.currentTimeMillis(), sleepMinutes)
+                        sleepTick = System.currentTimeMillis()
+                    },
+                    modifier = Modifier.focusRequester(optionsFocus),
+                )
+                if (onFlip != null && channel.live) {
+                    Pill("Previous channel", onClick = { showOptions = false; onFlip() })
+                }
+                extraOptions.forEach { (label, action) -> Pill(label, onClick = { showOptions = false; action() }) }
+                Pill("Close", onClick = { showOptions = false })
             }
         }
 
