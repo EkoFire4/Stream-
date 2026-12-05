@@ -98,7 +98,7 @@ fun PlayerScreen(
                 context: android.content.Context,
                 enableFloatOutput: Boolean,
                 enableAudioTrackPlaybackParams: Boolean,
-            ): androidx.media3.exoplayer.audio.AudioSink =
+            ): androidx.media3.exoplayer.audio.AudioSink? =
                 if (audioOutput == "pcm") {
                     androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
                         .setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
