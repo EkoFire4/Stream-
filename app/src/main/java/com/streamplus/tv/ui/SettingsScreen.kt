@@ -361,6 +361,7 @@ fun SettingsScreen(
                 SectionTitle("Playlists")
                 ChoiceRow("Refresh playlists every", SettingsOptions.refreshHours, draft.refreshHours, { if (it == 0) "Off" else "$it h" }) { draft = draft.copy(refreshHours = it) }
                 ToggleRow("Hide channels that recently failed", draft.hideDeadChannels) { draft = draft.copy(hideDeadChannels = it) }
+                ToggleRow("Group the guide by theme (Sports, News, Movies...)", draft.smartGroups) { draft = draft.copy(smartGroups = it) }
                 ToggleRow("Show duplicate channels once (best link first)", draft.mergeDuplicates) { draft = draft.copy(mergeDuplicates = it) }
             }
         }
