@@ -96,10 +96,19 @@ fun LiveTvScreen(
     }
 
     val favouriteKeys = settings.favoriteChannels
-    val groups = remember(state.channels, settings.hiddenGroups, settings.groupOrder) {
-        Groups.visible(state.channels, settings.hiddenGroups, settings.groupOrder)
+    // With themes on, every channel's category is swapped for a theme so the guide has a dozen groups, not hundreds.
+    val source = remember(state.channels, settings.smartGroups) {
+        if (settings.smartGroups) com.streamplus.tv.iptv.SmartGroups.regroup(state.channels) else state.channels
     }
-    val allGroups = remember(state.channels, settings.groupOrder) { Groups.arranged(state.channels, settings.groupOrder) }
+    val groupOrder = if (settings.smartGroups && settings.groupOrder.none { it in com.streamplus.tv.iptv.SmartGroups.ORDER }) {
+        com.streamplus.tv.iptv.SmartGroups.ORDER
+    } else {
+        settings.groupOrder
+    }
+    val groups = remember(source, settings.hiddenGroups, groupOrder) {
+        Groups.visible(source, settings.hiddenGroups, groupOrder)
+    }
+    val allGroups = remember(source, groupOrder) { Groups.arranged(source, groupOrder) }
     val sportsNow = remember(state.matches) {
         state.matches.values.flatten().sortedByDescending { it.game.isLive }.map { it.channel }.distinctBy { it.url }
     }
@@ -149,10 +158,10 @@ fun LiveTvScreen(
                             onSettingsChange(settings.copy(hiddenGroups = Groups.setHidden(settings.hiddenGroups, group.name, !hidden)))
                         })
                         Pill("Up", onClick = {
-                            onSettingsChange(settings.copy(groupOrder = Groups.move(state.channels, settings.groupOrder, group.name, -1)))
+                            onSettingsChange(settings.copy(groupOrder = Groups.move(source, groupOrder, group.name, -1)))
                         })
                         Pill("Down", onClick = {
-                            onSettingsChange(settings.copy(groupOrder = Groups.move(state.channels, settings.groupOrder, group.name, 1)))
+                            onSettingsChange(settings.copy(groupOrder = Groups.move(source, groupOrder, group.name, 1)))
                         })
                     }
                 }
