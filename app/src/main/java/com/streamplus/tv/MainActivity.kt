@@ -199,6 +199,10 @@ class MainActivity : ComponentActivity() {
                         autoFailover = state.settings.autoFailover,
                         autoRestart = state.settings.autoRestart,
                         stallSeconds = state.settings.stallSeconds,
+                        audioOutput = state.settings.audioOutput,
+                        frameMatch = state.settings.frameMatch,
+                        subtitleSize = state.settings.subtitleSize,
+                        subtitleStyle = state.settings.subtitleStyle,
                         bufferSeconds = state.settings.bufferSeconds,
                         startPositionMs = remember(channel.url) { viewModel.resumePosition(channel.url) },
                         onProgress = { pos, dur ->

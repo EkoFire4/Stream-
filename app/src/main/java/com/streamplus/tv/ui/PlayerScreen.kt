@@ -77,6 +77,10 @@ fun PlayerScreen(
     skipIntroSeconds: Int = 0,
     onFlip: (() -> Unit)? = null,
     extraOptions: List<Pair<String, () -> Unit>> = emptyList(),
+    audioOutput: String = "auto",
+    frameMatch: String = "movies",
+    subtitleSize: String = "normal",
+    subtitleStyle: String = "classic",
 ) {
     val context = LocalContext.current
     val player = remember {
@@ -87,7 +91,25 @@ fun PlayerScreen(
             .setReadTimeoutMs(10_000)
             .setUserAgent("Sportiva/0.5")
         val bufferMs = bufferSeconds * 1000
-        ExoPlayer.Builder(context)
+        // "Always decode" gives the player the plain stereo-capable output profile, so a receiver that
+        // advertises Dolby or DTS but plays silence can be worked around. Automatic is the player default.
+        val renderers = object : androidx.media3.exoplayer.DefaultRenderersFactory(context) {
+            override fun buildAudioSink(
+                context: android.content.Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean,
+            ): androidx.media3.exoplayer.audio.AudioSink? =
+                if (audioOutput == "pcm") {
+                    androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+                        .setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
+                        .setEnableFloatOutput(enableFloatOutput)
+                        .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                        .build()
+                } else {
+                    super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams)
+                }
+        }.setEnableDecoderFallback(true)
+        ExoPlayer.Builder(context, renderers)
             .setLoadControl(
                 androidx.media3.exoplayer.DefaultLoadControl.Builder()
                     .setBufferDurationsMs(bufferMs, bufferMs * 2, 2_500, 5_000)
@@ -100,6 +122,13 @@ fun PlayerScreen(
             )
             .build()
             .also { exo ->
+                exo.setVideoChangeFrameRateStrategy(
+                    if (com.streamplus.tv.playback.PlaybackQuality.matchFrameRate(frameMatch, channel.live)) {
+                        androidx.media3.common.C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS
+                    } else {
+                        androidx.media3.common.C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
+                    },
+                )
                 exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().apply {
                     if (audioLanguage.isNotBlank()) setPreferredAudioLanguage(audioLanguage)
                     when (subtitleLanguage) {
@@ -357,6 +386,17 @@ fun PlayerScreen(
             factory = { ctx ->
                 PlayerView(ctx).apply {
                     this.player = player
+                    val look = com.streamplus.tv.playback.PlaybackQuality.look(subtitleStyle)
+                    subtitleView?.apply {
+                        setApplyEmbeddedStyles(false)
+                        setApplyEmbeddedFontSizes(false)
+                        setFractionalTextSize(com.streamplus.tv.playback.PlaybackQuality.textFraction(subtitleSize))
+                        setStyle(
+                            androidx.media3.ui.CaptionStyleCompat(
+                                look.text, look.background, look.window, look.edge, look.edgeColor, null,
+                            ),
+                        )
+                    }
                     useController = true
                     playerView = this
                 }

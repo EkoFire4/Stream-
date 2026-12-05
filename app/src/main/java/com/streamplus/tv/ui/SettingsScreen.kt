@@ -363,6 +363,11 @@ fun SettingsScreen(
                 ChoiceRow("Preferred audio language", SettingsOptions.audioLanguages, draft.audioLanguage, { SettingsOptions.languageName(it) }) { draft = draft.copy(audioLanguage = it) }
                 ChoiceRow("Subtitles", SettingsOptions.subtitleLanguages, draft.subtitleLanguage, { SettingsOptions.languageName(it) }) { draft = draft.copy(subtitleLanguage = it) }
 
+                ChoiceRow("Audio output", com.streamplus.tv.playback.PlaybackQuality.audioOutputs, draft.audioOutput, { com.streamplus.tv.playback.PlaybackQuality.audioLabel(it) }) { draft = draft.copy(audioOutput = it) }
+                ChoiceRow("Match the TV's frame rate", com.streamplus.tv.playback.PlaybackQuality.frameModes, draft.frameMatch, { com.streamplus.tv.playback.PlaybackQuality.frameLabel(it) }) { draft = draft.copy(frameMatch = it) }
+                ChoiceRow("Subtitle size", com.streamplus.tv.playback.PlaybackQuality.subtitleSizes, draft.subtitleSize, { com.streamplus.tv.playback.PlaybackQuality.sizeLabel(it) }) { draft = draft.copy(subtitleSize = it) }
+                ChoiceRow("Subtitle style", com.streamplus.tv.playback.PlaybackQuality.subtitleStyles, draft.subtitleStyle, { com.streamplus.tv.playback.PlaybackQuality.styleLabel(it) }) { draft = draft.copy(subtitleStyle = it) }
+
                 SectionTitle("Catalogue cards")
                 ChoiceRow("Card size", com.streamplus.tv.data.CardStyles.sizes, draft.cardSize, { com.streamplus.tv.data.CardStyles.sizeLabel(it) }) { draft = draft.copy(cardSize = it) }
                 ChoiceRow("Card shape", com.streamplus.tv.data.CardStyles.shapes, draft.cardShape, { com.streamplus.tv.data.CardStyles.shapeLabel(it) }) { draft = draft.copy(cardShape = it) }
