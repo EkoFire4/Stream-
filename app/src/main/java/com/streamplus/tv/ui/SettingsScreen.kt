@@ -47,6 +47,7 @@ fun SettingsScreen(
     onAddAddon: (String, (String) -> Unit) -> Unit,
     checkXtream: suspend (String) -> XtreamStatus? = { null },
     onOpenRecordings: () -> Unit = {},
+    onOpenDiagnostics: () -> Unit = {},
 ) {
     var draft by remember(state.settings) { mutableStateOf(state.settings) }
     var teams by remember(state.settings) { mutableStateOf(state.settings.favoriteTeams.joinToString(", ")) }
@@ -357,6 +358,9 @@ fun SettingsScreen(
 
                 SectionTitle("Recordings")
                 Pill("Open recordings", onClick = onOpenRecordings)
+
+                SectionTitle("Troubleshooting")
+                Pill("Open diagnostics", onClick = onOpenDiagnostics)
 
                 SectionTitle("Playlists")
                 ChoiceRow("Refresh playlists every", SettingsOptions.refreshHours, draft.refreshHours, { if (it == 0) "Off" else "$it h" }) { draft = draft.copy(refreshHours = it) }

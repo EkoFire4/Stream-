@@ -178,6 +178,7 @@ class MainActivity : ComponentActivity() {
                                     trailerFor = viewModel::trailerFor,
                                     logoFor = viewModel::logoFor,
                                     onRetryScores = viewModel::retryScores,
+                                    onTrailerNote = viewModel::noteTrailer,
                                     onRefresh = viewModel::refreshAll,
                                     onOpenSettings = openSettings,
                                 )
@@ -194,6 +195,12 @@ class MainActivity : ComponentActivity() {
                                     onPlay = { playing = it },
                                     onPlayGame = playGame,
                                     onOpen = { screen = it },
+                                )
+                                Screen.Diagnostics -> com.streamplus.tv.ui.DiagnosticsScreen(
+                                    state = state,
+                                    onProbe = viewModel::probeChannels,
+                                    onRetryScores = viewModel::retryScores,
+                                    onRefresh = viewModel::refreshAll,
                                 )
                                 Screen.Recordings -> RecordingsScreen(
                                     state = state,
@@ -226,6 +233,7 @@ class MainActivity : ComponentActivity() {
                                     onAddAddon = viewModel::addAddon,
                                     checkXtream = viewModel::xtreamStatus,
                                     onOpenRecordings = { screen = Screen.Recordings },
+                                    onOpenDiagnostics = { screen = Screen.Diagnostics },
                                 )
                             }
                         }
