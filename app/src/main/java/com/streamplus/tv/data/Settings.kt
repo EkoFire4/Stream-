@@ -18,6 +18,7 @@ data class AppSettings(
     val plugins: List<String> = emptyList(),
     // Playback
     val autoFailover: Boolean = true,
+    val autoRestart: Boolean = true,
     val stallSeconds: Int = 15,
     val bufferSeconds: Int = 30,
     // Home screen
@@ -82,6 +83,7 @@ class SettingsStore(context: Context) {
             addons = prefs.getString("addons", "").orEmpty().lines().filter { it.isNotBlank() },
             plugins = prefs.getString("plugins", "").orEmpty().lines().filter { it.isNotBlank() },
             autoFailover = prefs.getBoolean("auto_failover", defaults.autoFailover),
+            autoRestart = prefs.getBoolean("auto_restart", defaults.autoRestart),
             stallSeconds = SettingsOptions.snap(prefs.getInt("stall_seconds", defaults.stallSeconds), SettingsOptions.stallSeconds),
             bufferSeconds = SettingsOptions.snap(prefs.getInt("buffer_seconds", defaults.bufferSeconds), SettingsOptions.bufferSeconds),
             showLiveRow = prefs.getBoolean("show_live_row", defaults.showLiveRow),
@@ -112,6 +114,7 @@ class SettingsStore(context: Context) {
             .putString("addons", settings.addons.joinToString("\n"))
             .putString("plugins", settings.plugins.joinToString("\n"))
             .putBoolean("auto_failover", settings.autoFailover)
+            .putBoolean("auto_restart", settings.autoRestart)
             .putInt("stall_seconds", settings.stallSeconds)
             .putInt("buffer_seconds", settings.bufferSeconds)
             .putBoolean("show_live_row", settings.showLiveRow)

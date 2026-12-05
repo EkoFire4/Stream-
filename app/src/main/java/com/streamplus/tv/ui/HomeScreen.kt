@@ -48,6 +48,7 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onDismissHistory: (String) -> Unit = {},
     onOpenGuide: () -> Unit = {},
+    onOpenTitle: (com.streamplus.tv.media.Title) -> Unit = {},
 ) {
     val favorites = state.settings.favoriteTeams
     val firstCard = remember { FocusRequester() }
@@ -119,6 +120,7 @@ fun HomeScreen(
                         slide = s,
                         onTv = game != null && state.matches[game.key].orEmpty().isNotEmpty(),
                         onWatch = { game?.let(onPlayGame) },
+                        onOpenFilm = onOpenTitle,
                         modifier = Modifier.height(230.dp).padding(top = 24.dp),
                     )
                 }
