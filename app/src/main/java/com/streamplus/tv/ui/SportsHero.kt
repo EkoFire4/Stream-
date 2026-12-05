@@ -147,7 +147,7 @@ fun SportsHero(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val where = when {
-                        matches.isNotEmpty() -> "On ${matches.first().channel.name}"
+                        matches.isNotEmpty() -> "${matches.first().label}: ${matches.first().channel.name}"
                         game.networks.isNotEmpty() -> game.networks.joinToString(", ")
                         else -> ""
                     }
