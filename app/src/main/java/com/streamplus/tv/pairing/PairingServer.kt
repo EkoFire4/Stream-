@@ -16,13 +16,16 @@ class PairingServer(
     port: Int,
     private val currentSettings: () -> AppSettings,
     private val onUpdate: (AppSettings) -> Unit,
+    private val exportBackup: () -> String = { "" },
+    private val onRestore: (String) -> String? = { null },
 ) : NanoHTTPD(port) {
 
     val token: String = (1..6).map { "abcdefghjkmnpqrstuvwxyz23456789".random() }.joinToString("")
 
     override fun serve(session: IHTTPSession): Response {
         return runCatching {
-            if (session.method == Method.POST) session.parseBody(HashMap())
+            val files = HashMap<String, String>()
+            if (session.method == Method.POST) session.parseBody(files)
             val params = session.parameters
             if (params["k"]?.firstOrNull() != token) {
                 return@runCatching newFixedLengthResponse(
@@ -30,6 +33,18 @@ class PairingServer(
                     "text/plain",
                     "Scan the QR code on your TV again.",
                 )
+            }
+            if (session.uri == "/backup" && session.method == Method.GET) {
+                val name = "sportiva-backup-" + java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) + ".json"
+                return@runCatching newFixedLengthResponse(Response.Status.OK, "application/json", exportBackup()).also {
+                    it.addHeader("Content-Disposition", "attachment; filename=\"$name\"")
+                }
+            }
+            if (session.uri == "/restore" && session.method == Method.POST) {
+                val path = files["backup"]
+                val text = path?.let { runCatching { java.io.File(it).readText() }.getOrNull() }.orEmpty()
+                val error = if (text.isEmpty()) "Choose a backup file first." else onRestore(text)
+                return@runCatching html(if (error == null) restoredPage() else restoreFailedPage(error))
             }
             if (session.method == Method.POST) {
                 onUpdate(merge(currentSettings(), params))
@@ -75,7 +90,7 @@ class PairingServer(
         <title>Sportiva</title>
         <style>
         body{margin:0;background:#07090d;color:#f2f4f8;font-family:-apple-system,system-ui,sans-serif;padding:24px;max-width:560px;margin:auto}
-        h1{font-size:28px;margin:8px 0 4px}h1 span{color:#f5c76b}
+        h2{font-size:20px;margin:36px 0 4px}h1{font-size:28px;margin:8px 0 4px}h1 span{color:#f5c76b}
         p{color:#9aa3b2;line-height:1.5}
         label{display:block;margin:20px 0 6px;font-size:14px;color:#9aa3b2}
         input[type=text],input[type=url],textarea{width:100%;box-sizing:border-box;background:#1b2230;border:1px solid #232a36;border-radius:12px;color:#f2f4f8;padding:14px;font-size:16px}
@@ -118,9 +133,32 @@ class PairingServer(
             <input type="hidden" name="leagues_present" value="1">
             <button type="submit">Send to TV</button>
             </form>
+            <h2>Backup</h2>
+            <p>Save your setup to this phone, or put it back on a new TV. The file holds your playlist logins, so keep it private.</p>
+            <form method="get" action="/backup"><input type="hidden" name="k" value="$token"><button type="submit">Download backup</button></form>
+            <form method="post" action="/restore?k=$token" enctype="multipart/form-data">
+            <label>Restore from a backup file (replaces your current setup)</label>
+            <input type="file" name="backup" accept=".json,application/json">
+            <button type="submit">Restore on TV</button>
+            </form>
             """.trimIndent()
         )
     }
+
+    private fun restoredPage(): String = page(
+        """
+        <h1>Restored to your <span>TV</span></h1>
+        <p>Your setup is back and the app is reloading. You can close this page.</p>
+        """.trimIndent()
+    )
+
+    private fun restoreFailedPage(error: String): String = page(
+        """
+        <h1>Couldn't <span>restore</span></h1>
+        <p>${esc(error)}</p>
+        <p>Nothing on your TV was changed. Go back and try another file.</p>
+        """.trimIndent()
+    )
 
     private fun donePage(): String = page(
         """
