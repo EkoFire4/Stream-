@@ -138,8 +138,10 @@ internal fun GameCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val openMatch = LocalOpenMatch.current
     FocusCard(
         onClick = onClick,
+        onLongClick = { openMatch(game) },
         modifier = modifier.width(280.dp),
         borderColor = if (favorite) Palette.Gold.copy(alpha = 0.6f) else Palette.Border,
     ) {
