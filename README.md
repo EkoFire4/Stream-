@@ -17,7 +17,7 @@ Stream+ ships no channels or streams. You provide your own playlist and addons, 
 Every push to `main` builds a debug APK in GitHub Actions.
 
 1. Open the repo's **Actions** tab and pick the latest green run, then download the `StreamPlus-debug-apk` artifact.
-2. Or tag a release (`git tag v0.1.0 && git push --tags`) and the APK is attached to the release page.
+2. Or tag a release (`git tag v0.3.0 && git push --tags`) and the APK is attached to the release page.
 3. Sideload it onto your TV, for example with the Downloader app or `adb install StreamPlus-debug.apk`.
 
 ## Addons
@@ -35,7 +35,7 @@ Only streams that come as a direct web link can play. Torrent streams and extern
 - [x] QR pairing, Stremio addon loading, new branding
 - [ ] Plugins
 - [ ] Full guide grid
-- [ ] Multiple playlists and favourites
+- [x] Multiple playlists and favourite channels
 - [ ] Signed release builds
 
 ## Notes
