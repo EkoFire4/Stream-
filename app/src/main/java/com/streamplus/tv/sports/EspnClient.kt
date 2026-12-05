@@ -16,19 +16,58 @@ import kotlinx.serialization.json.doubleOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
-enum class League(val sport: String, val slug: String, val label: String) {
-    PREMIER_LEAGUE("soccer", "eng.1", "Premier League"),
-    CHAMPIONSHIP("soccer", "eng.2", "Championship"),
-    CHAMPIONS_LEAGUE("soccer", "uefa.champions", "Champions League"),
-    LA_LIGA("soccer", "esp.1", "La Liga"),
-    SERIE_A("soccer", "ita.1", "Serie A"),
-    BUNDESLIGA("soccer", "ger.1", "Bundesliga"),
-    LIGUE_1("soccer", "fra.1", "Ligue 1"),
-    MLS("soccer", "usa.1", "MLS"),
-    NFL("football", "nfl", "NFL"),
-    NBA("basketball", "nba", "NBA"),
-    NHL("hockey", "nhl", "NHL"),
-    MLB("baseball", "mlb", "MLB"),
+enum class League(val sport: String, val slug: String, val label: String, val group: String) {
+    // Football (soccer), UK first
+    PREMIER_LEAGUE("soccer", "eng.1", "Premier League", "Football"),
+    CHAMPIONSHIP("soccer", "eng.2", "Championship", "Football"),
+    LEAGUE_ONE("soccer", "eng.3", "League One", "Football"),
+    LEAGUE_TWO("soccer", "eng.4", "League Two", "Football"),
+    FA_CUP("soccer", "eng.fa", "FA Cup", "Football"),
+    LEAGUE_CUP("soccer", "eng.league_cup", "Carabao Cup", "Football"),
+    WOMENS_SUPER_LEAGUE("soccer", "eng.w.1", "Women's Super League", "Football"),
+    SCOTTISH_PREMIERSHIP("soccer", "sco.1", "Scottish Premiership", "Football"),
+    CHAMPIONS_LEAGUE("soccer", "uefa.champions", "Champions League", "Football"),
+    EUROPA_LEAGUE("soccer", "uefa.europa", "Europa League", "Football"),
+    CONFERENCE_LEAGUE("soccer", "uefa.europa.conf", "Conference League", "Football"),
+    LA_LIGA("soccer", "esp.1", "La Liga", "Football"),
+    COPA_DEL_REY("soccer", "esp.copa_del_rey", "Copa del Rey", "Football"),
+    SERIE_A("soccer", "ita.1", "Serie A", "Football"),
+    BUNDESLIGA("soccer", "ger.1", "Bundesliga", "Football"),
+    LIGUE_1("soccer", "fra.1", "Ligue 1", "Football"),
+    EREDIVISIE("soccer", "ned.1", "Eredivisie", "Football"),
+    PRIMEIRA_LIGA("soccer", "por.1", "Primeira Liga", "Football"),
+    BELGIAN_PRO_LEAGUE("soccer", "bel.1", "Belgian Pro League", "Football"),
+    SUPER_LIG("soccer", "tur.1", "Super Lig", "Football"),
+    WORLD_CUP("soccer", "fifa.world", "World Cup", "Football"),
+    EUROS("soccer", "uefa.euro", "European Championship", "Football"),
+    NATIONS_LEAGUE("soccer", "uefa.nations", "Nations League", "Football"),
+    MLS("soccer", "usa.1", "MLS", "Football"),
+    LIGA_MX("soccer", "mex.1", "Liga MX", "Football"),
+    BRASILEIRAO("soccer", "bra.1", "Brasileirao", "Football"),
+    A_LEAGUE("soccer", "aus.1", "A-League", "Football"),
+    // Rugby union (ESPN uses numeric ids)
+    PREMIERSHIP_RUGBY("rugby", "267979", "Gallagher Premiership", "Rugby"),
+    SIX_NATIONS("rugby", "180659", "Six Nations", "Rugby"),
+    URC("rugby", "270557", "United Rugby Championship", "Rugby"),
+    // American sports
+    NFL("football", "nfl", "NFL", "American football"),
+    COLLEGE_FOOTBALL("football", "college-football", "College football", "American football"),
+    NBA("basketball", "nba", "NBA", "Basketball"),
+    WNBA("basketball", "wnba", "WNBA", "Basketball"),
+    COLLEGE_BASKETBALL("basketball", "mens-college-basketball", "College basketball", "Basketball"),
+    NHL("hockey", "nhl", "NHL", "Ice hockey"),
+    MLB("baseball", "mlb", "MLB", "Baseball"),
+    // Individual sports
+    ATP("tennis", "atp", "ATP Tour", "Tennis"),
+    WTA("tennis", "wta", "WTA Tour", "Tennis"),
+    PGA_TOUR("golf", "pga", "PGA Tour", "Golf"),
+    LPGA("golf", "lpga", "LPGA Tour", "Golf"),
+    DP_WORLD_TOUR("golf", "eur", "DP World Tour", "Golf"),
+    FORMULA_1("racing", "f1", "Formula 1", "Motorsport"),
+    INDYCAR("racing", "irl", "IndyCar", "Motorsport"),
+    NASCAR("racing", "nascar-premier", "NASCAR Cup", "Motorsport"),
+    UFC("mma", "ufc", "UFC", "Combat"),
+    AFL("australian-football", "afl", "AFL", "Australian rules"),
 }
 
 data class Game(
@@ -47,8 +86,11 @@ data class Game(
     val networks: List<String> = emptyList(),
     val homeColor: Long? = null,
     val awayColor: Long? = null,
+    /** True for a race, tournament or other event with many competitors, shown by its name. */
+    val isEvent: Boolean = false,
 ) {
     val isLive: Boolean get() = state == "in"
+    val title: String get() = if (isEvent) home else "$away v $home"
     val key: String get() = "${league.name}-$id"
 }
 
@@ -100,7 +142,7 @@ class EspnClient(private val http: OkHttpClient) {
     suspend fun scoreboard(league: League, days: Int = 1): List<Game> = withContext(Dispatchers.IO) {
         val range = if (days > 1) "?dates=${dateRange(days)}" else ""
         val body = get("https://site.api.espn.com/apis/site/v2/sports/${league.sport}/${league.slug}/scoreboard$range")
-        json.decodeFromString<ScoreboardDto>(body).events.mapNotNull { it.toGame(league) }
+        json.decodeFromString<ScoreboardDto>(body).events.flatMap { it.toGames(league) }
     }
 
     /** Key events and team stats for one game, from ESPN's game summary. */
@@ -174,32 +216,88 @@ class EspnClient(private val http: OkHttpClient) {
         return StandingsGroup(name, columns, rows)
     }
 
-    private fun EventDto.toGame(league: League): Game? {
-        val competition = competitions.firstOrNull() ?: return null
-        val home = competition.competitors.firstOrNull { it.homeAway == "home" } ?: return null
-        val away = competition.competitors.firstOrNull { it.homeAway == "away" } ?: return null
-        val millis = parseIso(date)
-        val networks = (competition.broadcasts.flatMap { it.names } +
-            competition.geoBroadcasts.map { it.media.shortName })
+    private fun EventDto.toGames(league: League): List<Game> {
+        val all = competitions + groupings.flatMap { it.competitions }
+        val first = all.firstOrNull() ?: return emptyList()
+
+        // Team sports: one home and one away competitor.
+        if (first.competitors.any { it.homeAway == "home" }) {
+            return listOfNotNull(versus(league, id, date, status, first, byHomeAway = true))
+        }
+        // Fights and tennis matches: every competition is a two-sided contest.
+        val duels = all.filter { it.competitors.size == 2 }
+        if (duels.isNotEmpty() && duels.size == all.size) {
+            val single = all.size == 1
+            return duels.take(MAX_DUELS).mapNotNull { c ->
+                versus(league, if (single) id else c.id.ifBlank { id }, c.date.ifBlank { date }, c.status ?: status, c, byHomeAway = false)
+            }
+        }
+        // Races, golf and other fields: one entry named after the event.
+        if (first.competitors.size > 2) {
+            val live = all.any { (it.status ?: status).type.state == "in" }
+            val st = if (live) status.type.copy(state = "in") else status.type
+            val millis = parseIso(date)
+            return listOf(
+                Game(
+                    id = id, league = league,
+                    home = name.ifBlank { league.label }, away = league.label,
+                    homeScore = null, awayScore = null,
+                    state = st.state, detail = st.shortDetail,
+                    kickoff = millis?.let { SimpleDateFormat("EEE HH:mm", Locale.getDefault()).format(it) }.orEmpty(),
+                    startMillis = millis,
+                    networks = networksOf(first),
+                    isEvent = true,
+                ),
+            )
+        }
+        return emptyList()
+    }
+
+    private fun networksOf(c: CompetitionDto): List<String> =
+        (c.broadcasts.flatMap { it.names } + c.geoBroadcasts.map { it.media.shortName })
             .filter { it.isNotBlank() }
             .distinct()
+
+    private fun versus(
+        league: League,
+        gameId: String,
+        iso: String,
+        status: StatusDto,
+        c: CompetitionDto,
+        byHomeAway: Boolean,
+    ): Game? {
+        val home: CompetitorDto
+        val away: CompetitorDto
+        if (byHomeAway) {
+            home = c.competitors.firstOrNull { it.homeAway == "home" } ?: return null
+            away = c.competitors.firstOrNull { it.homeAway == "away" } ?: return null
+        } else {
+            val sorted = c.competitors.sortedBy { it.order ?: Int.MAX_VALUE }
+            home = sorted[0]
+            away = sorted[1]
+        }
+        val millis = parseIso(iso)
         return Game(
-            id = id,
+            id = gameId,
             league = league,
-            home = home.team.displayName,
-            away = away.team.displayName,
+            home = home.displayName(),
+            away = away.displayName(),
             homeScore = home.score,
             awayScore = away.score,
             state = status.type.state,
             detail = status.type.shortDetail,
-            homeLogo = home.team.logo,
-            awayLogo = away.team.logo,
+            homeLogo = home.team.logo ?: home.athlete.flag?.href,
+            awayLogo = away.team.logo ?: away.athlete.flag?.href,
             kickoff = millis?.let { SimpleDateFormat("EEE HH:mm", Locale.getDefault()).format(it) }.orEmpty(),
             startMillis = millis,
-            networks = networks,
+            networks = networksOf(c),
             homeColor = parseHexColor(home.team.color),
             awayColor = parseHexColor(away.team.color),
         )
+    }
+
+    private companion object {
+        const val MAX_DUELS = 16
     }
 }
 
@@ -223,7 +321,11 @@ private data class EventDto(
     val date: String = "",
     val status: StatusDto = StatusDto(),
     val competitions: List<CompetitionDto> = emptyList(),
+    val groupings: List<GroupingDto> = emptyList(),
 )
+
+@Serializable
+private data class GroupingDto(val competitions: List<CompetitionDto> = emptyList())
 
 @Serializable
 private data class StatusDto(val type: StatusTypeDto = StatusTypeDto())
@@ -236,6 +338,9 @@ private data class StatusTypeDto(
 
 @Serializable
 private data class CompetitionDto(
+    val id: String = "",
+    val date: String = "",
+    val status: StatusDto? = null,
     val competitors: List<CompetitorDto> = emptyList(),
     val broadcasts: List<BroadcastDto> = emptyList(),
     val geoBroadcasts: List<GeoBroadcastDto> = emptyList(),
@@ -253,9 +358,19 @@ private data class MediaDto(val shortName: String = "")
 @Serializable
 private data class CompetitorDto(
     val homeAway: String = "",
+    val order: Int? = null,
     val score: String? = null,
     val team: TeamDto = TeamDto(),
-)
+    val athlete: AthleteDto = AthleteDto(),
+) {
+    fun displayName(): String = team.displayName.ifBlank { athlete.displayName }
+}
+
+@Serializable
+private data class AthleteDto(val displayName: String = "", val flag: FlagDto? = null)
+
+@Serializable
+private data class FlagDto(val href: String? = null)
 
 @Serializable
 private data class TeamDto(

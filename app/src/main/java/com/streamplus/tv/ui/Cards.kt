@@ -295,7 +295,7 @@ internal fun MatchTile(match: Match, onClick: () -> Unit) {
                 Text(match.game.league.label, color = Palette.TextSecondary, fontSize = 12.sp)
             }
             Text(
-                "${match.game.away} v ${match.game.home}",
+                match.game.title,
                 color = Palette.TextPrimary,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,

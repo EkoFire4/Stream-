@@ -10,7 +10,7 @@ data class GameDay(val label: String, val games: List<Game>)
 
 data class CompetitionSummary(val league: League, val total: Int, val live: Int, val upcoming: Int)
 
-data class NetworkSummary(val name: String, val games: List<Game>) {
+data class NetworkSummary(val name: String, val games: List<Game>, val region: String = "", val channelCount: Int = 0) {
     val live: Int get() = games.count { it.isLive }
 }
 
@@ -73,6 +73,48 @@ object SportsHub {
             .map { (key, list) -> NetworkSummary(names.getValue(key), list.distinctBy { it.key }) }
             .sortedWith(compareByDescending<NetworkSummary> { it.live }.thenByDescending { it.games.size })
     }
+
+    /**
+     * Networks for the Networks tab: ESPN's broadcasters, folded into the UK and European
+     * catalogue where they match, plus any catalogue broadcaster the user's playlists carry.
+     */
+    fun networkGuide(games: List<Game>, channels: List<Channel>): List<NetworkSummary> {
+        val fromGames = LinkedHashMap<String, NetworkSummary>()
+        for (n in networks(games)) {
+            val known = NetworkCatalog.identify(n.name)
+            val name = known?.name ?: n.name
+            val prior = fromGames[name]
+            fromGames[name] = if (prior == null) {
+                NetworkSummary(name, n.games, known?.region.orEmpty())
+            } else {
+                prior.copy(games = (prior.games + n.games).distinctBy { it.key })
+            }
+        }
+        val out = ArrayList<NetworkSummary>()
+        val seen = HashSet<String>()
+        for (known in NetworkCatalog.known) {
+            val count = channelsFor(known, channels, limit = Int.MAX_VALUE).size
+            val withGames = fromGames[known.name]
+            if (withGames != null) {
+                out += withGames.copy(region = known.region, channelCount = count); seen += known.name
+            } else if (count > 0) {
+                out += NetworkSummary(known.name, emptyList(), known.region, count)
+            }
+        }
+        for ((name, summary) in fromGames) if (name !in seen) out += summary
+        return out.sortedWith(
+            compareByDescending<NetworkSummary> { it.live }
+                .thenByDescending { it.games.size }
+                .thenByDescending { it.channelCount },
+        )
+    }
+
+    /** Playlist channels matching a catalogue broadcaster or any of its aliases. */
+    fun channelsFor(network: KnownNetwork, channels: List<Channel>, limit: Int = 12): List<Channel> =
+        network.searchNames
+            .flatMap { channelsFor(it, channels, Int.MAX_VALUE) }
+            .distinctBy { it.url }
+            .take(limit)
 
     /** Playlist channels whose name matches the broadcaster, for example "Sky Sports". */
     fun channelsFor(network: String, channels: List<Channel>, limit: Int = 12): List<Channel> {

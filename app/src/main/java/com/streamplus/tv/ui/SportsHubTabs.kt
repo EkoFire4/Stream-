@@ -27,6 +27,7 @@ import com.streamplus.tv.UiState
 import com.streamplus.tv.iptv.Channel
 import com.streamplus.tv.sports.Game
 import com.streamplus.tv.sports.League
+import com.streamplus.tv.sports.NetworkCatalog
 import com.streamplus.tv.sports.SportsHub
 
 private val hubPadding = PaddingValues(horizontal = 48.dp, vertical = 24.dp)
@@ -93,16 +94,28 @@ internal fun SportsCompetitionsTab(
     val all = remember(state.hubGames, state.games) { state.allGames() }
     val summaries = remember(all) { SportsHub.competitions(all) }
     var selected by remember { mutableStateOf<League?>(null) }
+    var sport by remember { mutableStateOf<String?>(null) }
+    val sports = remember { League.values().map { it.group }.distinct() }
+    val shown = remember(summaries, sport) { summaries.filter { sport == null || it.league.group == sport } }
     LaunchedEffect(selected) { selected?.let(onLoadStandings) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = hubPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item(key = "title") { SectionTitle("Competitions") }
+        item(key = "sports") {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp),
+            ) {
+                item { Pill("All sports", onClick = { sport = null }, primary = sport == null) }
+                items(sports, key = { it }) { g -> Pill(g, onClick = { sport = g }, primary = sport == g) }
+            }
+        }
         item(key = "picker") {
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(18.dp),
                 contentPadding = PaddingValues(vertical = 16.dp, horizontal = 4.dp),
             ) {
-                items(summaries, key = { it.league.name }) { s ->
+                items(shown, key = { it.league.name }) { s ->
                     FocusCard(onClick = { selected = s.league }, modifier = Modifier.width(220.dp)) {
                         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
@@ -164,11 +177,15 @@ internal fun SportsCompetitionsTab(
 @Composable
 internal fun SportsNetworksTab(state: UiState, onPlayGame: (Game) -> Unit, onPlay: (Channel) -> Unit) {
     val all = remember(state.hubGames, state.games) { state.allGames() }
-    val networks = remember(all) { SportsHub.networks(all) }
+    val networks = remember(all, state.channels) { SportsHub.networkGuide(all, state.channels) }
     var selected by remember { mutableStateOf<String?>(null) }
     val chosen = networks.firstOrNull { it.name == selected }
     val channels = remember(chosen, state.channels) {
-        chosen?.let { SportsHub.channelsFor(it.name, state.channels) }.orEmpty()
+        chosen?.let { c ->
+            NetworkCatalog.known.firstOrNull { it.name == c.name }
+                ?.let { SportsHub.channelsFor(it, state.channels, 24) }
+                ?: SportsHub.channelsFor(c.name, state.channels)
+        }.orEmpty()
     }
     val nowMs = System.currentTimeMillis()
 
@@ -194,7 +211,16 @@ internal fun SportsNetworksTab(state: UiState, onPlayGame: (Game) -> Unit, onPla
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    if (n.live > 0) "${n.live} live, ${n.games.size} in all" else "${n.games.size} games",
+                                    buildString {
+                                        if (n.region.isNotEmpty()) append(n.region).append(" · ")
+                                        append(
+                                            when {
+                                                n.live > 0 -> "${n.live} live, ${n.games.size} in all"
+                                                n.games.isNotEmpty() -> "${n.games.size} games"
+                                                else -> "${n.channelCount} channels"
+                                            },
+                                        )
+                                    },
                                     color = Palette.TextSecondary,
                                     fontSize = 13.sp,
                                 )

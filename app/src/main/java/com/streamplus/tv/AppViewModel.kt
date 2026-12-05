@@ -45,6 +45,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -188,9 +189,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         hubLoadedAt = now
         viewModelScope.launch {
             _state.update { it.copy(hubLoading = true) }
+            val gate = kotlinx.coroutines.sync.Semaphore(8)
             val games = coroutineScope {
                 League.values().map { league ->
-                    async { runCatching { espn.scoreboard(league, days = 7) }.getOrDefault(emptyList()) }
+                    async {
+                        gate.withPermit { runCatching { espn.scoreboard(league, days = 7) }.getOrDefault(emptyList()) }
+                    }
                 }.awaitAll().flatten()
             }
             _state.update { it.copy(hubGames = games.distinctBy { g -> g.key }, hubLoading = false) }
