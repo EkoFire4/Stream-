@@ -3,6 +3,13 @@ package com.streamplus.tv
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.streamplus.tv.addons.AddonItem
+import com.streamplus.tv.addons.AddonManifest
+import com.streamplus.tv.addons.AddonRow
+import com.streamplus.tv.addons.AddonUrls
+import com.streamplus.tv.addons.Episode
+import com.streamplus.tv.addons.StreamResult
+import com.streamplus.tv.addons.StremioClient
 import com.streamplus.tv.data.AppSettings
 import com.streamplus.tv.data.SettingsStore
 import com.streamplus.tv.epg.EpgIndex
@@ -53,6 +60,9 @@ data class UiState(
     val cinemaMessage: String? = null,
     val pairUrl: String? = null,
     val pairMessage: String? = null,
+    val addonRows: List<AddonRow> = emptyList(),
+    val addonsLoading: Boolean = false,
+    val addonStatus: String? = null,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -110,6 +120,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         loadChannels()
         loadEpg()
         loadCinema()
+        loadAddons()
     }
 
     fun saveSettings(new: AppSettings) {
@@ -120,6 +131,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (new.playlistUrl != old.playlistUrl) loadChannels()
         if (new.epgUrl != old.epgUrl) loadEpg()
         if (new.tmdbKey != old.tmdbKey) loadCinema()
+        if (new.addons != old.addons) loadAddons()
     }
 
     fun loadStandings(league: League) {
@@ -144,6 +156,80 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val result = runCatching { TmdbClient(http, key).trailerKey(title) }
         if (result.isSuccess) trailerCache[cacheKey] = result.getOrNull().orEmpty()
         return result.getOrNull()
+    }
+
+    private var manifests: List<AddonManifest> = emptyList()
+
+    fun addAddon(raw: String, onResult: (String) -> Unit) {
+        viewModelScope.launch {
+            val base = AddonUrls.base(raw)
+            val manifest = runCatching { StremioClient(http).manifest(base) }.getOrNull()
+            if (manifest == null) {
+                onResult("Couldn't reach that addon. Check the link.")
+                return@launch
+            }
+            val current = _state.value.settings
+            if (current.addons.any { AddonUrls.base(it) == base }) {
+                onResult("Already added")
+                return@launch
+            }
+            saveSettings(current.copy(addons = current.addons + base))
+            onResult("Added ${manifest.name}")
+        }
+    }
+
+    private fun loadAddons() {
+        val urls = _state.value.settings.addons
+        if (urls.isEmpty()) {
+            manifests = emptyList()
+            _state.update { it.copy(addonRows = emptyList(), addonsLoading = false, addonStatus = null) }
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(addonsLoading = true) }
+            val client = StremioClient(http)
+            val loaded = coroutineScope {
+                urls.map { url -> async { runCatching { client.manifest(url) } } }.awaitAll()
+            }
+            manifests = loaded.mapNotNull { it.getOrNull() }
+            val failed = loaded.count { it.isFailure }
+            val rows = coroutineScope {
+                manifests.flatMap { m ->
+                    m.catalogs.take(6).map { c ->
+                        async { runCatching { client.catalog(m, c) }.getOrNull() }
+                    }
+                }.awaitAll().filterNotNull().filter { it.items.isNotEmpty() }
+            }
+            _state.update {
+                it.copy(
+                    addonRows = rows,
+                    addonsLoading = false,
+                    addonStatus = if (failed > 0) {
+                        if (failed == 1) "1 addon couldn't be loaded" else "$failed addons couldn't be loaded"
+                    } else {
+                        null
+                    },
+                )
+            }
+        }
+    }
+
+    suspend fun episodesFor(item: AddonItem): List<Episode> =
+        runCatching { StremioClient(http).episodes(item) }.getOrDefault(emptyList())
+
+    suspend fun streamsFor(item: AddonItem, videoId: String): StreamResult {
+        val client = StremioClient(http)
+        val sources = manifests.filter { m ->
+            m.providesStreams &&
+                (m.streamTypes.isEmpty() || item.type in m.streamTypes) &&
+                (m.idPrefixes.isEmpty() || m.idPrefixes.any { videoId.startsWith(it) })
+        }
+        val all = coroutineScope {
+            sources.map { m ->
+                async { runCatching { client.streams(m, item.type, videoId) }.getOrDefault(emptyList()) }
+            }.awaitAll().flatten()
+        }
+        return StreamResult(streams = all.filter { it.url != null }, skipped = all.count { it.url == null })
     }
 
     private fun loadGames() {

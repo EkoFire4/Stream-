@@ -20,12 +20,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
@@ -34,10 +36,19 @@ import com.streamplus.tv.data.AppSettings
 import com.streamplus.tv.sports.League
 
 @Composable
-fun SettingsScreen(state: UiState, onSave: (AppSettings) -> Unit) {
+fun SettingsScreen(
+    state: UiState,
+    onSave: (AppSettings) -> Unit,
+    onAddAddon: (String, (String) -> Unit) -> Unit,
+) {
     var draft by remember(state.settings) { mutableStateOf(state.settings) }
     var teams by remember(state.settings) { mutableStateOf(state.settings.favoriteTeams.joinToString(", ")) }
     var saved by remember { mutableStateOf(false) }
+    var newAddon by remember { mutableStateOf("") }
+    var addonMessage by remember { mutableStateOf<String?>(null) }
+
+    fun withTeams(d: AppSettings): AppSettings =
+        d.copy(favoriteTeams = teams.split(',').map { it.trim() }.filter { it.isNotEmpty() })
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -91,19 +102,65 @@ fun SettingsScreen(state: UiState, onSave: (AppSettings) -> Unit) {
             }
         }
 
-        item(key = "extensions") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionTitle("Addons and plugins")
+        item(key = "addons") {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                SectionTitle("Addons")
                 Text(
-                    "Add these from your phone with the code above.",
+                    "Stremio-compatible addons. Paste a link here or send it from your phone.",
                     color = Palette.TextSecondary,
                     fontSize = 15.sp,
                 )
-                if (draft.addons.isEmpty() && draft.plugins.isEmpty()) {
-                    Text("Nothing added yet.", color = Palette.TextSecondary, fontSize = 15.sp)
+                draft.addons.forEach { url ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            url,
+                            color = Palette.TextPrimary,
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Pill("Remove", onClick = { onSave(withTeams(draft.copy(addons = draft.addons - url))) })
+                    }
                 }
-                draft.addons.forEach { Text("Addon  $it", color = Palette.TextPrimary, fontSize = 14.sp, maxLines = 1) }
-                draft.plugins.forEach { Text("Plugin  $it", color = Palette.TextPrimary, fontSize = 14.sp, maxLines = 1) }
+                SettingsField("Add an addon", "https://addon.example.com/manifest.json", newAddon) {
+                    newAddon = it
+                    addonMessage = null
+                }
+                Pill(
+                    "Add addon",
+                    onClick = {
+                        if (newAddon.isBlank()) {
+                            addonMessage = "Paste an addon link first"
+                        } else {
+                            addonMessage = "Checking…"
+                            onSave(withTeams(draft))
+                            onAddAddon(newAddon) { message ->
+                                addonMessage = message
+                                if (message.startsWith("Added")) newAddon = ""
+                            }
+                        }
+                    },
+                )
+                addonMessage?.let { Text(it, color = Palette.Gold, fontSize = 15.sp) }
+            }
+        }
+
+        item(key = "plugins") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionTitle("Plugins")
+                Text(
+                    "Plugin support is coming soon. Links you send from your phone are saved for then.",
+                    color = Palette.TextSecondary,
+                    fontSize = 15.sp,
+                )
+                draft.plugins.forEach {
+                    Text(it, color = Palette.TextPrimary, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
 
@@ -114,11 +171,7 @@ fun SettingsScreen(state: UiState, onSave: (AppSettings) -> Unit) {
                     "Save changes",
                     primary = true,
                     onClick = {
-                        onSave(
-                            draft.copy(
-                                favoriteTeams = teams.split(',').map { it.trim() }.filter { it.isNotEmpty() },
-                            )
-                        )
+                        onSave(withTeams(draft))
                         saved = true
                     },
                 )

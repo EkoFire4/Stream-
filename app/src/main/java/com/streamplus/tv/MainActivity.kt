@@ -2,6 +2,7 @@ package com.streamplus.tv
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
@@ -21,8 +22,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.darkColorScheme
+import com.streamplus.tv.addons.AddonItem
 import com.streamplus.tv.iptv.Channel
 import com.streamplus.tv.sports.Game
+import com.streamplus.tv.ui.AddonDetailScreen
+import com.streamplus.tv.ui.AddonsScreen
 import com.streamplus.tv.ui.CinemaScreen
 import com.streamplus.tv.ui.HomeScreen
 import com.streamplus.tv.ui.LiveTvScreen
@@ -43,13 +47,25 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 val state by viewModel.state.collectAsStateWithLifecycle()
                 var playing by remember { mutableStateOf<Channel?>(null) }
+                var detail by remember { mutableStateOf<AddonItem?>(null) }
                 var screen by rememberSaveable { mutableStateOf(Screen.Home) }
                 val sidebarFocus = remember { FocusRequester() }
 
                 val channel = playing
+                val item = detail
                 if (channel != null) {
                     PlayerScreen(channel = channel, onBack = { playing = null })
+                } else if (item != null) {
+                    AddonDetailScreen(
+                        item = item,
+                        loadEpisodes = viewModel::episodesFor,
+                        loadStreams = viewModel::streamsFor,
+                        onPlay = { playing = it },
+                        onBack = { detail = null },
+                    )
                 } else {
+                    BackHandler(enabled = screen != Screen.Home) { screen = Screen.Home }
+
                     val playGame: (Game) -> Unit = { game ->
                         state.matches[game.key]?.firstOrNull()?.let { playing = it.channel }
                     }
@@ -102,9 +118,15 @@ class MainActivity : ComponentActivity() {
                                     trailerFor = viewModel::trailerFor,
                                     onOpenSettings = openSettings,
                                 )
+                                Screen.Addons -> AddonsScreen(
+                                    state = state,
+                                    onOpen = { detail = it },
+                                    onOpenSettings = openSettings,
+                                )
                                 Screen.Settings -> SettingsScreen(
                                     state = state,
                                     onSave = viewModel::saveSettings,
+                                    onAddAddon = viewModel::addAddon,
                                 )
                             }
                         }

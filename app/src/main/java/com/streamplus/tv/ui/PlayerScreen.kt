@@ -98,7 +98,7 @@ fun PlayerScreen(channel: Channel, onBack: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                LiveBadge()
+                if (channel.live) LiveBadge()
                 Text(channel.name, color = Palette.TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Medium)
             }
         }

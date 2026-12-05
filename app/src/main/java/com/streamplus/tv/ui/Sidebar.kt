@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
@@ -49,6 +50,7 @@ enum class Screen(val label: String, val icon: ImageVector) {
     Sports("Sports", Icons.Filled.Star),
     Movies("Movies", Icons.Filled.Favorite),
     Series("Series", Icons.AutoMirrored.Filled.List),
+    Addons("Addons", Icons.Filled.Add),
     Settings("Settings", Icons.Filled.Settings),
 }
 
@@ -82,14 +84,7 @@ fun Sidebar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .background(Palette.Gold, RoundedCornerShape(12.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("S+", color = Palette.OnGold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            }
+            LogoMark(44.dp)
             if (expanded) {
                 Row {
                     Text("Stream", color = Palette.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)

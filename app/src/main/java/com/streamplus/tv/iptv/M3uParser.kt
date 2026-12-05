@@ -6,6 +6,7 @@ data class Channel(
     val url: String,
     val group: String?,
     val logo: String?,
+    val live: Boolean = true,
 )
 
 object M3uParser {

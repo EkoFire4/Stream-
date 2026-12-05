@@ -1,0 +1,367 @@
+package com.streamplus.tv.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
+import coil.compose.AsyncImage
+import com.streamplus.tv.UiState
+import com.streamplus.tv.addons.AddonItem
+import com.streamplus.tv.addons.Episode
+import com.streamplus.tv.addons.StreamResult
+import com.streamplus.tv.iptv.Channel
+
+@Composable
+fun AddonsScreen(
+    state: UiState,
+    onOpen: (AddonItem) -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 48.dp, vertical = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item(key = "title") {
+            Column {
+                Text("Addons", color = Palette.TextPrimary, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                val count = state.settings.addons.size
+                Text(
+                    if (count == 0) "No addons yet" else if (count == 1) "1 addon" else "$count addons",
+                    color = Palette.TextSecondary,
+                    fontSize = 15.sp,
+                )
+                Spacer(Modifier.height(12.dp))
+            }
+        }
+        state.addonStatus?.let { status ->
+            item(key = "status") { Text(status, color = Palette.Live, fontSize = 15.sp) }
+        }
+
+        when {
+            state.settings.addons.isEmpty() -> item(key = "pair") {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    PairCard(url = state.pairUrl, message = state.pairMessage)
+                    Pill("Open settings", onClick = onOpenSettings)
+                }
+            }
+            state.addonRows.isEmpty() -> item(key = "empty") {
+                Text(
+                    if (state.addonsLoading) "Loading your addons…" else "Your addons didn't return any catalogs.",
+                    color = Palette.TextSecondary,
+                    fontSize = 16.sp,
+                )
+            }
+            else -> items(state.addonRows.size, key = { "row-$it" }) { index ->
+                val row = state.addonRows[index]
+                Column {
+                    Spacer(Modifier.height(12.dp))
+                    SectionTitle(row.title)
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        contentPadding = PaddingValues(vertical = 16.dp, horizontal = 4.dp),
+                    ) {
+                        items(row.items.size) { i -> PosterCard(row.items[i]) { onOpen(row.items[i]) } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PosterCard(item: AddonItem, onClick: () -> Unit) {
+    Column(Modifier.width(140.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        FocusCard(
+            onClick = onClick,
+            modifier = Modifier
+                .width(140.dp)
+                .height(210.dp),
+            shape = RoundedCornerShape(12.dp),
+        ) {
+            if (item.poster != null) {
+                AsyncImage(
+                    model = item.poster,
+                    contentDescription = item.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Text(
+                    item.name,
+                    color = Palette.TextPrimary,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(12.dp),
+                )
+            }
+        }
+        Text(
+            item.name,
+            color = Palette.TextSecondary,
+            fontSize = 13.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+fun AddonDetailScreen(
+    item: AddonItem,
+    loadEpisodes: suspend (AddonItem) -> List<Episode>,
+    loadStreams: suspend (AddonItem, String) -> StreamResult,
+    onPlay: (Channel) -> Unit,
+    onBack: () -> Unit,
+) {
+    BackHandler(onBack = onBack)
+    val isSeries = item.type == "series"
+    var episodes by remember(item) { mutableStateOf<List<Episode>?>(null) }
+    var season by remember(item) { mutableIntStateOf(1) }
+    var chosen by remember(item) { mutableStateOf<Episode?>(null) }
+    var result by remember(item) { mutableStateOf<StreamResult?>(null) }
+    var loading by remember(item) { mutableStateOf(false) }
+    val backFocus = remember { FocusRequester() }
+
+    LaunchedEffect(item) {
+        runCatching { backFocus.requestFocus() }
+        if (isSeries) {
+            val list = runCatching { loadEpisodes(item) }.getOrDefault(emptyList())
+            episodes = list
+            season = list.map { it.season }.filter { it > 0 }.minOrNull() ?: list.firstOrNull()?.season ?: 1
+        } else {
+            loading = true
+            result = runCatching { loadStreams(item, item.id) }.getOrDefault(StreamResult(emptyList(), 0))
+            loading = false
+        }
+    }
+    LaunchedEffect(chosen) {
+        val episode = chosen ?: return@LaunchedEffect
+        loading = true
+        result = null
+        result = runCatching { loadStreams(item, episode.id) }.getOrDefault(StreamResult(emptyList(), 0))
+        loading = false
+    }
+
+    val seasons = episodes.orEmpty().map { it.season }.distinct()
+    val seasonEpisodes = episodes.orEmpty().filter { it.season == season }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Palette.Background)
+    ) {
+        item.background?.let { url ->
+            AsyncImage(
+                model = url,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.horizontalGradient(
+                        colorStops = arrayOf(
+                            0f to Palette.Background.copy(alpha = 0.97f),
+                            0.7f to Palette.Background.copy(alpha = 0.85f),
+                            1f to Palette.Background.copy(alpha = 0.6f),
+                        )
+                    )
+                )
+        )
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 56.dp, vertical = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            item(key = "head") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Pill("Back", onClick = onBack, modifier = Modifier.focusRequester(backFocus))
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        item.name,
+                        color = Palette.TextPrimary,
+                        fontSize = 40.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val meta = listOf(
+                        if (item.rating.isNotBlank()) "${item.rating} rating" else "",
+                        item.year,
+                        if (isSeries) "Series" else "Movie",
+                    ).filter { it.isNotBlank() }.joinToString("  ·  ")
+                    Text(meta, color = Palette.Gold, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    if (item.description.isNotBlank()) {
+                        Text(
+                            item.description,
+                            color = Palette.TextSecondary,
+                            fontSize = 16.sp,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.width(720.dp),
+                        )
+                    }
+                }
+            }
+
+            if (isSeries) {
+                if (episodes == null) {
+                    item(key = "eploading") { Text("Loading episodes…", color = Palette.TextSecondary, fontSize = 16.sp) }
+                } else if (episodes.orEmpty().isEmpty()) {
+                    item(key = "epempty") {
+                        Text("This addon didn't list any episodes.", color = Palette.TextSecondary, fontSize = 16.sp)
+                    }
+                } else {
+                    item(key = "seasons") {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp),
+                        ) {
+                            items(seasons) { s ->
+                                Pill(
+                                    if (s == 0) "Specials" else "Season $s",
+                                    onClick = {
+                                        season = s
+                                        chosen = null
+                                        result = null
+                                    },
+                                    primary = s == season,
+                                )
+                            }
+                        }
+                    }
+                    items(seasonEpisodes, key = { it.id }) { episode ->
+                        FocusCard(
+                            onClick = { chosen = episode },
+                            modifier = Modifier.fillMaxWidth(),
+                            borderColor = if (episode == chosen) Palette.Gold else Palette.Border,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            ) {
+                                Text(
+                                    episode.number.toString(),
+                                    color = Palette.Gold,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.width(32.dp),
+                                )
+                                Text(
+                                    episode.title,
+                                    color = Palette.TextPrimary,
+                                    fontSize = 16.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            val showStreams = !isSeries || chosen != null
+            if (showStreams) {
+                item(key = "streams-title") {
+                    Column {
+                        Spacer(Modifier.height(10.dp))
+                        SectionTitle(
+                            if (isSeries && chosen != null) {
+                                "Streams for S${chosen?.season} E${chosen?.number}"
+                            } else {
+                                "Streams"
+                            }
+                        )
+                    }
+                }
+                val current = result
+                when {
+                    loading || current == null -> item(key = "streams-loading") {
+                        Text("Looking for streams…", color = Palette.TextSecondary, fontSize = 16.sp)
+                    }
+                    else -> {
+                        if (current.streams.none { it.url != null }) {
+                            item(key = "streams-none") {
+                                Text("No playable streams found.", color = Palette.TextSecondary, fontSize = 16.sp)
+                            }
+                        }
+                        val playable = current.streams.filter { it.url != null }
+                        items(playable.size, key = { "stream-$it" }) { index ->
+                            val stream = playable[index]
+                            FocusCard(
+                                onClick = {
+                                    val url = stream.url ?: return@FocusCard
+                                    val label = chosen?.let { "${item.name}  S${it.season} E${it.number}" } ?: item.name
+                                    onPlay(
+                                        Channel(
+                                            id = url,
+                                            name = label,
+                                            url = url,
+                                            group = "Addon",
+                                            logo = item.poster,
+                                            live = false,
+                                        )
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    stream.label,
+                                    color = Palette.TextPrimary,
+                                    fontSize = 15.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                                )
+                            }
+                        }
+                        if (current.skipped > 0) {
+                            item(key = "streams-skipped") {
+                                Text(
+                                    "${current.skipped} more need a torrent client or an external app and can't play in Stream+.",
+                                    color = Palette.TextSecondary,
+                                    fontSize = 14.sp,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
