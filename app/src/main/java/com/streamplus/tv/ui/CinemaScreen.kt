@@ -132,12 +132,12 @@ private fun CinemaContent(
     onLoadMore: (AddonRow) -> Unit,
     onGenre: (AddonRow, String?) -> Unit,
 ) {
-    val tabs = listOf(
+    val tabs = (state.recommendations.map { it.label to it.titles } + listOf(
         "Trending movies" to state.trendingMovies,
         "Trending series" to state.trendingSeries,
         "Popular movies" to state.popularMovies,
         "Popular series" to state.popularSeries,
-    ).filter { it.second.isNotEmpty() }
+    )).filter { it.second.isNotEmpty() }
     var tab by remember { mutableIntStateOf(0) }
     val list = tabs.getOrNull(tab)?.second ?: tabs.firstOrNull()?.second.orEmpty()
     var selected by remember(tab) { mutableStateOf<Title?>(null) }

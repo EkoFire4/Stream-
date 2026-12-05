@@ -66,6 +66,16 @@ class TmdbClient(private val http: OkHttpClient, private val apiKey: String) {
             }
     }
 
+    /** TMDB's own number for an IMDb title, or null when TMDB doesn't know it. */
+    suspend fun tmdbId(imdb: String, tv: Boolean): Int? = withContext(Dispatchers.IO) {
+        val found = json.decodeFromString<FindDto>(get("find/$imdb?external_source=imdb_id"))
+        (if (tv) found.tv else found.movies).firstOrNull()?.id
+    }
+
+    /** What TMDB suggests to people who liked this title. */
+    suspend fun recommendations(tmdbId: Int, tv: Boolean): List<Title> =
+        list("${if (tv) "tv" else "movie"}/$tmdbId/recommendations", tv)
+
     /** The IMDb number ("tt...") that addons use to find streams, or null when TMDB doesn't have one. */
     suspend fun imdbId(title: Title): String? = withContext(Dispatchers.IO) {
         val path = "${if (title.isTv) "tv" else "movie"}/${title.id}/external_ids"
@@ -91,6 +101,12 @@ class TmdbClient(private val http: OkHttpClient, private val apiKey: String) {
             .distinct()
     }
 }
+
+@Serializable
+private data class FindDto(
+    @SerialName("movie_results") val movies: List<ItemDto> = emptyList(),
+    @SerialName("tv_results") val tv: List<ItemDto> = emptyList(),
+)
 
 @Serializable
 private data class ListDto(val results: List<ItemDto> = emptyList())
