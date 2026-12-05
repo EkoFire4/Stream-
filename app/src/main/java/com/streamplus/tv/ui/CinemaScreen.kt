@@ -55,7 +55,12 @@ fun CinemaScreen(
     onGenre: (AddonRow, String?) -> Unit = { _, _ -> },
 ) {
     // Every catalogue from the person's addons is shown as it comes, whatever kind of title it holds.
-    val rows = remember(state.addonRows) { state.addonRows.filter { it.items.isNotEmpty() } }
+    val rows = remember(state.addonRows, state.library) {
+        val mine = if (state.library.isEmpty()) emptyList() else listOf(
+            AddonRow("My List", state.library.map(com.streamplus.tv.library.Library::toAddon), key = "my-list"),
+        )
+        mine + state.addonRows.filter { it.items.isNotEmpty() }
+    }
     if (state.settings.tmdbActive.isBlank()) {
         if (rows.isEmpty()) {
             Column(

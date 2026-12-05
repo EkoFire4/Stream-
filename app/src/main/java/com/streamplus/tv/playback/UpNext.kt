@@ -8,7 +8,7 @@ import com.streamplus.tv.addons.StreamResult
 import com.streamplus.tv.iptv.Channel
 
 /** What the player needs to know about the thing it is playing, beyond the link itself. */
-data class PlayExtras(val upNext: UpNext? = null, val episode: Boolean = false)
+data class PlayExtras(val upNext: UpNext? = null, val episode: Boolean = false, val watchedId: String? = null)
 
 /** The next episode: [label] to show, and [load] to find its streams when it's time. */
 data class UpNext(val label: String, val load: suspend () -> UpNextPlay?)
@@ -69,7 +69,7 @@ object UpNexts {
             UpNextPlay(
                 channel = channel(first.url.orEmpty()),
                 alternates = ordered.drop(1).mapNotNull { it.url }.map(::channel),
-                extras = PlayExtras(upNextFor(item, episodes, next, first.source, loadStreams), episode = true),
+                extras = PlayExtras(upNextFor(item, episodes, next, first.source, loadStreams), episode = true, watchedId = next.id),
             )
         }
     }

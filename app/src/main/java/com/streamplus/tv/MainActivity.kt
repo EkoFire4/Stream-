@@ -108,7 +108,11 @@ class MainActivity : ComponentActivity() {
                         stallSeconds = state.settings.stallSeconds,
                         bufferSeconds = state.settings.bufferSeconds,
                         startPositionMs = remember(channel.url) { viewModel.resumePosition(channel.url) },
-                        onProgress = { pos, dur -> viewModel.saveProgress(channel, pos, dur) },
+                        onProgress = { pos, dur ->
+                            viewModel.saveProgress(channel, pos, dur)
+                            // Counts as watched from 90 percent on, so credits don't keep it unwatched.
+                            if (dur > 0 && pos * 10 >= dur * 9) playingExtras.watchedId?.let(viewModel::markWatched)
+                        },
                         audioLanguage = state.settings.audioLanguage,
                         subtitleLanguage = state.settings.subtitleLanguage,
                     )
@@ -125,6 +129,10 @@ class MainActivity : ComponentActivity() {
                         loadEpisodes = viewModel::episodesFor,
                         loadStreams = viewModel::streamsFor,
                         loadRatings = viewModel::ratingsFor,
+                        inLibrary = state.library.any { it.id == item.id },
+                        watched = state.watched,
+                        onToggleLibrary = viewModel::toggleLibrary,
+                        onSetWatched = viewModel::setWatched,
                         onPlay = { chosen, alternates, extras -> playingAlternates = alternates; playingExtras = extras; playing = chosen },
                         onBack = { detail = null },
                     )
