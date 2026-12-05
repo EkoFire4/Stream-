@@ -231,6 +231,10 @@ class MainActivity : ComponentActivity() {
                                 state = state,
                                 load = viewModel::matchDetail,
                                 onPlay = { channel ->
+                                    // The other channels showing this game become backups if this one drops.
+                                    playingAlternates = state.matches[game.key].orEmpty()
+                                        .map { it.channel }
+                                        .filter { it.url != channel.url }
                                     matchGame = null
                                     playing = channel
                                 },
