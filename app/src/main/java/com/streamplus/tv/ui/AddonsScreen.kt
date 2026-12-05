@@ -101,7 +101,7 @@ fun AddonsScreen(
 }
 
 @Composable
-private fun PosterCard(item: AddonItem, onClick: () -> Unit) {
+internal fun PosterCard(item: AddonItem, onClick: () -> Unit) {
     Column(Modifier.width(140.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         FocusCard(
             onClick = onClick,

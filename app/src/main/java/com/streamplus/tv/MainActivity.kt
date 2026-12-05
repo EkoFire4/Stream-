@@ -194,6 +194,7 @@ class MainActivity : ComponentActivity() {
                                     trailerFor = viewModel::trailerFor,
                                     onOpenSettings = openSettings,
                                     onOpenTitle = openTitle,
+                                    onOpenAddonItem = { detail = it },
                                 )
                                 Screen.Series -> CinemaScreen(
                                     isTv = true,
@@ -201,6 +202,7 @@ class MainActivity : ComponentActivity() {
                                     trailerFor = viewModel::trailerFor,
                                     onOpenSettings = openSettings,
                                     onOpenTitle = openTitle,
+                                    onOpenAddonItem = { detail = it },
                                 )
                                 Screen.Addons -> AddonsScreen(
                                     state = state,

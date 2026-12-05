@@ -310,7 +310,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val failed = loaded.count { it.isFailure }
             val rows = coroutineScope {
                 manifests.flatMap { m ->
-                    m.catalogs.take(6).map { c ->
+                    m.catalogs.take(10).map { c ->
                         async { runCatching { client.catalog(m, c) }.getOrNull() }
                     }
                 }.awaitAll().filterNotNull().filter { it.items.isNotEmpty() }
