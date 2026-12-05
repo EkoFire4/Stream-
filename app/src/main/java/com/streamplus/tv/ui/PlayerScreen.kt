@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +22,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -39,6 +42,9 @@ import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
 import com.streamplus.tv.iptv.Channel
 import com.streamplus.tv.iptv.StalkerLink
+import com.streamplus.tv.playback.PlayExtras
+import com.streamplus.tv.playback.UpNextPlay
+import com.streamplus.tv.playback.UpNexts
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -62,6 +68,10 @@ fun PlayerScreen(
     audioLanguage: String = "",
     subtitleLanguage: String = "",
     autoRestart: Boolean = true,
+    extras: PlayExtras = PlayExtras(),
+    onPlayNext: (UpNextPlay) -> Unit = {},
+    autoplayNext: Boolean = true,
+    skipIntroSeconds: Int = 0,
 ) {
     val context = LocalContext.current
     val player = remember {
@@ -103,6 +113,14 @@ fun PlayerScreen(
     var notice by remember(channel.url) { mutableStateOf<String?>(null) }
     var showTitle by remember(channel.url) { mutableStateOf(true) }
     var lastPosition by remember(channel.url) { mutableStateOf(0L) }
+    var clockPosition by remember(channel.url) { mutableStateOf(0L) }
+    var clockDuration by remember(channel.url) { mutableStateOf(0L) }
+    var ended by remember(channel.url) { mutableStateOf(false) }
+    var introDismissed by remember(channel.url) { mutableStateOf(false) }
+    var endCardDismissed by remember(channel.url) { mutableStateOf(false) }
+    var loadingNext by remember(channel.url) { mutableStateOf(false) }
+    var countdown by remember(channel.url) { mutableIntStateOf(UpNexts.COUNTDOWN_SECONDS) }
+    var playerView by remember { mutableStateOf<PlayerView?>(null) }
 
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var sameFailures by remember(channel.url) { mutableIntStateOf(0) }
@@ -171,6 +189,7 @@ fun PlayerScreen(
                 }
                 // A live stream should never finish: the connection was cut.
                 if (playbackState == Player.STATE_ENDED && channel.live) failOver()
+                if (playbackState == Player.STATE_ENDED && !channel.live) ended = true
             }
         }
         player.addListener(listener)
@@ -235,6 +254,56 @@ fun PlayerScreen(
         showTitle = false
     }
 
+    // Position and length, once a second, for the skip button and the next-episode card.
+    LaunchedEffect(channel.url) {
+        while (!channel.live) {
+            delay(1_000)
+            clockPosition = player.currentPosition.coerceAtLeast(0L)
+            clockDuration = player.duration.coerceAtLeast(0L)
+        }
+    }
+    val upNext = extras.upNext
+    val showSkip = UpNexts.showSkipIntro(extras.episode, skipIntroSeconds, clockPosition, introDismissed)
+    val showEndCard = !endCardDismissed && UpNexts.showEndCard(upNext != null, clockPosition, clockDuration, ended)
+    val skipFocus = remember { FocusRequester() }
+    val nextFocus = remember { FocusRequester() }
+
+    val playNextNow: () -> Unit = {
+        val step = upNext
+        if (step != null && !loadingNext) {
+            loadingNext = true
+            scope.launch {
+                val play = runCatching { step.load() }.getOrNull()
+                if (play != null) {
+                    onPlayNext(play)
+                } else {
+                    loadingNext = false
+                    endCardDismissed = true
+                    notice = "Couldn't find streams for the next episode."
+                }
+            }
+        }
+    }
+    // The card counts down and then plays the next episode by itself, unless it is cancelled.
+    LaunchedEffect(showEndCard) {
+        if (showEndCard) {
+            runCatching { nextFocus.requestFocus() }
+            countdown = UpNexts.COUNTDOWN_SECONDS
+            while (countdown > 0) {
+                delay(1_000)
+                countdown -= 1
+            }
+            if (autoplayNext) playNextNow()
+        }
+    }
+    LaunchedEffect(showSkip) {
+        if (showSkip) runCatching { skipFocus.requestFocus() }
+    }
+    // Give the keys back to the player when an overlay goes away.
+    LaunchedEffect(showSkip, showEndCard) {
+        if (!showSkip && !showEndCard) runCatching { playerView?.requestFocus() }
+    }
+
     BackHandler(onBack = onBack)
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -244,6 +313,7 @@ fun PlayerScreen(
                 PlayerView(ctx).apply {
                     this.player = player
                     useController = true
+                    playerView = this
                 }
             },
         )
@@ -276,6 +346,47 @@ fun PlayerScreen(
                     .padding(horizontal = 24.dp, vertical = 12.dp),
             ) {
                 Text(message, color = Palette.Gold, fontSize = 16.sp)
+            }
+        }
+
+        if (showSkip) {
+            Box(Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = 120.dp)) {
+                Pill(
+                    "Skip intro",
+                    onClick = {
+                        player.seekTo(player.currentPosition + skipIntroSeconds * 1000L)
+                        introDismissed = true
+                    },
+                    primary = true,
+                    modifier = Modifier.focusRequester(skipFocus),
+                )
+            }
+        }
+
+        if (showEndCard && upNext != null) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 48.dp, bottom = 120.dp)
+                    .background(Color(0xEE0B0F14), RoundedCornerShape(16.dp))
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("Up next", color = Palette.Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(upNext.label, color = Palette.TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+                Text(
+                    when {
+                        loadingNext -> "Finding streams…"
+                        autoplayNext && countdown > 0 -> "Playing in $countdown s"
+                        else -> "Ready when you are"
+                    },
+                    color = Palette.TextSecondary,
+                    fontSize = 15.sp,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Pill("Play now", onClick = playNextNow, primary = true, modifier = Modifier.focusRequester(nextFocus))
+                    Pill("Cancel", onClick = { endCardDismissed = true })
+                }
             }
         }
 

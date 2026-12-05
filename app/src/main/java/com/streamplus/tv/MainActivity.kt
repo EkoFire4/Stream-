@@ -51,6 +51,8 @@ import com.streamplus.tv.ui.SportsScreen
 
 class MainActivity : ComponentActivity() {
     private val viewModel: AppViewModel by viewModels()
+    private val askForNotifications =
+        registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,6 +61,9 @@ class MainActivity : ComponentActivity() {
                 val state by viewModel.state.collectAsStateWithLifecycle()
                 var playing by remember { mutableStateOf<Channel?>(null) }
                 var playingAlternates by remember { mutableStateOf<List<Channel>>(emptyList()) }
+                var playingExtras by remember { mutableStateOf(com.streamplus.tv.playback.PlayExtras()) }
+                var multiChannels by remember { mutableStateOf<List<Channel>>(emptyList()) }
+                var showMulti by remember { mutableStateOf(false) }
                 var detail by remember { mutableStateOf<AddonItem?>(null) }
                 var screen by rememberSaveable { mutableStateOf(Screen.Home) }
                 var matchGame by remember { mutableStateOf<Game?>(null) }
@@ -86,7 +91,15 @@ class MainActivity : ComponentActivity() {
                     }
                     PlayerScreen(
                         channel = channel,
-                        onBack = { playing = null; playingAlternates = emptyList() },
+                        onBack = { playing = null; playingAlternates = emptyList(); playingExtras = com.streamplus.tv.playback.PlayExtras() },
+                        extras = playingExtras,
+                        onPlayNext = { next ->
+                            playingAlternates = next.alternates
+                            playingExtras = next.extras
+                            playing = next.channel
+                        },
+                        autoplayNext = state.settings.autoplayNext,
+                        skipIntroSeconds = state.settings.skipIntroSeconds,
                         candidates = candidates,
                         onLinkResult = viewModel::reportLink,
                         resolve = viewModel::resolveStream,
@@ -99,13 +112,20 @@ class MainActivity : ComponentActivity() {
                         audioLanguage = state.settings.audioLanguage,
                         subtitleLanguage = state.settings.subtitleLanguage,
                     )
+                } else if (showMulti && multiChannels.size >= 2) {
+                    com.streamplus.tv.ui.MultiViewScreen(
+                        channels = multiChannels,
+                        resolve = viewModel::resolveStream,
+                        onOpen = { chosen -> showMulti = false; playingAlternates = emptyList(); playing = chosen },
+                        onBack = { showMulti = false },
+                    )
                 } else if (item != null) {
                     AddonDetailScreen(
                         item = item,
                         loadEpisodes = viewModel::episodesFor,
                         loadStreams = viewModel::streamsFor,
                         loadRatings = viewModel::ratingsFor,
-                        onPlay = { chosen, alternates -> playingAlternates = alternates; playing = chosen },
+                        onPlay = { chosen, alternates, extras -> playingAlternates = alternates; playingExtras = extras; playing = chosen },
                         onBack = { detail = null },
                     )
                 } else {
@@ -188,16 +208,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenSettings = openSettings,
                                     onPlay = { playing = it },
                                 )
-                                Screen.Movies -> CinemaScreen(
-                                    isTv = false,
-                                    state = state,
-                                    trailerFor = viewModel::trailerFor,
-                                    onOpenSettings = openSettings,
-                                    onOpenTitle = openTitle,
-                                    onOpenAddonItem = { detail = it },
-                                )
-                                Screen.Series -> CinemaScreen(
-                                    isTv = true,
+                                Screen.Media -> CinemaScreen(
                                     state = state,
                                     trailerFor = viewModel::trailerFor,
                                     onOpenSettings = openSettings,
@@ -239,6 +250,18 @@ class MainActivity : ComponentActivity() {
                                     playing = channel
                                 },
                                 onClose = { matchGame = null },
+                                multiViewCount = multiChannels.size,
+                                inMultiView = { c -> multiChannels.any { it.url == c.url } },
+                                onAddToMultiView = { c -> multiChannels = (multiChannels + c).distinctBy { it.url } },
+                                onStartMultiView = { matchGame = null; showMulti = true },
+                                onClearMultiView = { multiChannels = emptyList() },
+                                onToggleTeam = { team ->
+                                    viewModel.toggleTeam(team)
+                                    // Android 13 and later ask before showing reminders.
+                                    if (android.os.Build.VERSION.SDK_INT >= 33 && !com.streamplus.tv.alerts.AlertScheduler.canNotify(this@MainActivity)) {
+                                        askForNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                },
                             )
                         }
                     }

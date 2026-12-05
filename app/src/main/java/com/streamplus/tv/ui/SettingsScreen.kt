@@ -331,6 +331,8 @@ fun SettingsScreen(
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 SectionTitle("Playback")
                 ToggleRow("Restart a stream by itself when it drops", draft.autoRestart) { draft = draft.copy(autoRestart = it) }
+                ToggleRow("Play the next episode automatically", draft.autoplayNext) { draft = draft.copy(autoplayNext = it) }
+                ChoiceRow("Skip intro button jumps", SettingsOptions.skipIntroSeconds, draft.skipIntroSeconds, { if (it == 0) "Off" else "$it s" }) { draft = draft.copy(skipIntroSeconds = it) }
                 ToggleRow("Switch to another link when a stream fails", draft.autoFailover) { draft = draft.copy(autoFailover = it) }
                 ChoiceRow("Give up on a stalled stream after", SettingsOptions.stallSeconds, draft.stallSeconds, { "$it s" }) { draft = draft.copy(stallSeconds = it) }
                 ChoiceRow("Buffer ahead", SettingsOptions.bufferSeconds, draft.bufferSeconds, { "$it s" }) { draft = draft.copy(bufferSeconds = it) }
@@ -347,6 +349,8 @@ fun SettingsScreen(
                 SectionTitle("Sports options")
                 ToggleRow("Hide scores on cards (no spoilers)", draft.hideSpoilers) { draft = draft.copy(hideSpoilers = it) }
                 ToggleRow("Home shows only my teams' games", draft.homeMyTeamsOnly) { draft = draft.copy(homeMyTeamsOnly = it) }
+                ToggleRow("Remind me before my teams kick off", draft.kickoffAlerts) { draft = draft.copy(kickoffAlerts = it) }
+                ChoiceRow("Remind me", SettingsOptions.alertLeadMinutes, draft.alertLeadMinutes, { "$it min before" }) { draft = draft.copy(alertLeadMinutes = it) }
 
                 SettingsField("MDBList key (optional, shows IMDb and Rotten Tomatoes scores)", "Your mdblist.com API key", draft.mdblistKey) { draft = draft.copy(mdblistKey = it) }
 

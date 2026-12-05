@@ -55,6 +55,12 @@ fun MatchCentreScreen(
     load: suspend (Game) -> MatchDetail?,
     onPlay: (Channel) -> Unit,
     onClose: () -> Unit,
+    onToggleTeam: (String) -> Unit = {},
+    multiViewCount: Int = 0,
+    inMultiView: (Channel) -> Boolean = { false },
+    onAddToMultiView: (Channel) -> Unit = {},
+    onStartMultiView: () -> Unit = {},
+    onClearMultiView: () -> Unit = {},
 ) {
     BackHandler(onBack = onClose)
     var detail by remember(game.key) { mutableStateOf<MatchDetail?>(null) }
@@ -84,6 +90,22 @@ fun MatchCentreScreen(
         ) {
             item(key = "header") { MatchHeader(current) }
 
+            if (!current.isEvent) {
+                item(key = "follow") {
+                    val followed = state.settings.favoriteTeams
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 8.dp)) {
+                        listOf(current.home, current.away).forEach { team ->
+                            val on = followed.any { it.equals(team, ignoreCase = true) }
+                            Pill(
+                                if (on) "Following $team" else "Follow $team",
+                                onClick = { onToggleTeam(team) },
+                                primary = !on,
+                            )
+                        }
+                    }
+                }
+            }
+
             item(key = "watch") {
                 Column {
                     Spacer(Modifier.height(8.dp))
@@ -107,6 +129,19 @@ fun MatchCentreScreen(
                         ) {
                             items(channels, key = { it.channel.url }) { match ->
                                 ChannelOption(match, onClick = { onPlay(match.channel) })
+                            }
+                        }
+                        if (current.isLive) {
+                            // Watch several games at once: add this one's best channel, then start.
+                            val best = channels.first().channel
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                if (inMultiView(best)) {
+                                    Pill("In multi-view", onClick = {})
+                                } else if (multiViewCount < MULTI_VIEW_MAX) {
+                                    Pill("Add to multi-view", onClick = { onAddToMultiView(best) })
+                                }
+                                if (multiViewCount >= 2) Pill("Start multi-view ($multiViewCount)", onClick = onStartMultiView, primary = true)
+                                if (multiViewCount > 0) Pill("Clear", onClick = onClearMultiView)
                             }
                         }
                     }

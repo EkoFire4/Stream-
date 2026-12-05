@@ -100,6 +100,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val http = OkHttpClient()
     private val espn = EspnClient(http)
     private val trailerCache = ConcurrentHashMap<String, String>()
+    private val alertScheduler = com.streamplus.tv.alerts.AlertScheduler(app)
     private val logoCache = ConcurrentHashMap<String, String>()
     private val matchCache = ConcurrentHashMap<String, MatchDetail>()
     private val streamHealth = StreamHealth().also { health ->
@@ -155,6 +156,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     init {
         startPairing()
         refreshAll()
+        // Reminders need a week of fixtures, which the Sports screen would otherwise only load when opened.
+        _state.value.settings.let { if (it.favoriteTeams.isNotEmpty() && it.kickoffAlerts) loadHub() }
         _state.update { it.copy(recordings = RecordingPlan.afterRestart(recordingStore.load())) }
         viewModelScope.launch {
             while (true) {
@@ -192,6 +195,41 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (new.epgUrl != old.epgUrl) loadEpg()
         if (new.tmdbKey != old.tmdbKey) loadCinema()
         if (new.addons != old.addons) loadAddons()
+        if (new.favoriteTeams != old.favoriteTeams || new.kickoffAlerts != old.kickoffAlerts ||
+            new.alertLeadMinutes != old.alertLeadMinutes
+        ) {
+            if (new.favoriteTeams.isNotEmpty() && new.kickoffAlerts) loadHub()
+            syncAlerts()
+        }
+    }
+
+    /** Follows the team if it isn't followed, or stops following it. */
+    fun toggleTeam(team: String) {
+        val s = _state.value.settings
+        val followed = s.favoriteTeams.any { it.equals(team, ignoreCase = true) }
+        saveSettings(
+            s.copy(
+                favoriteTeams = if (followed) s.favoriteTeams.filterNot { it.equals(team, ignoreCase = true) } else s.favoriteTeams + team,
+            ),
+        )
+    }
+
+    /** Sets a reminder for every upcoming game of a followed team, and clears ones no longer wanted. */
+    private fun syncAlerts() {
+        viewModelScope.launch(Dispatchers.Default) {
+            val s = _state.value
+            val plan = if (s.settings.kickoffAlerts) {
+                com.streamplus.tv.alerts.KickoffAlerts.plan(
+                    games = s.games + s.hubGames,
+                    followed = s.settings.favoriteTeams,
+                    now = System.currentTimeMillis(),
+                    leadMinutes = s.settings.alertLeadMinutes,
+                )
+            } else {
+                emptyList()
+            }
+            runCatching { alertScheduler.sync(plan) }
+        }
     }
 
     private var hubLoadedAt = 0L
@@ -223,6 +261,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
             recomputeMatches()
+            syncAlerts()
         }
     }
 
@@ -438,6 +477,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             _state.update { it.copy(games = sorted, scoresError = error) }
             recomputeMatches()
+            syncAlerts()
             if (allFailed && retry) {
                 delay(5_000)
                 loadGames(retry = false)

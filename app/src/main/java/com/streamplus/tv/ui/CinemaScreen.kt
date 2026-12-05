@@ -46,16 +46,14 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun CinemaScreen(
-    isTv: Boolean,
     state: UiState,
     trailerFor: suspend (Title, Set<String>) -> String?,
     onOpenSettings: () -> Unit,
     onOpenTitle: (Title) -> Unit = {},
     onOpenAddonItem: (AddonItem) -> Unit = {},
 ) {
-    // Catalogues from the person's addons that hold this kind of title.
-    val type = if (isTv) "series" else "movie"
-    val rows = remember(state.addonRows, type) { state.addonRows.filter { row -> row.items.any { it.type == type } } }
+    // Every catalogue from the person's addons is shown as it comes, whatever kind of title it holds.
+    val rows = remember(state.addonRows) { state.addonRows.filter { it.items.isNotEmpty() } }
     if (state.settings.tmdbKey.isBlank()) {
         if (rows.isEmpty()) {
             Column(
@@ -65,7 +63,7 @@ fun CinemaScreen(
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 Text(
-                    if (isTv) "Series" else "Movies",
+                    "Media",
                     color = Palette.TextPrimary,
                     fontSize = 30.sp,
                     fontWeight = FontWeight.Bold,
@@ -85,7 +83,7 @@ fun CinemaScreen(
                 item(key = "title") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            if (isTv) "Series" else "Movies",
+                            "Media",
                             color = Palette.TextPrimary,
                             fontSize = 30.sp,
                             fontWeight = FontWeight.Bold,
@@ -93,23 +91,22 @@ fun CinemaScreen(
                         Text("Add a TMDB key in Settings for trending lists and automatic trailers.", color = Palette.TextSecondary, fontSize = 15.sp)
                     }
                 }
-                addonCatalogueRows(rows, type, onOpenAddonItem)
+                addonCatalogueRows(rows, onOpenAddonItem)
             }
         }
     } else {
-        CinemaContent(isTv, state, trailerFor, onOpenTitle, rows, type, onOpenAddonItem)
+        CinemaContent(state, trailerFor, onOpenTitle, rows, onOpenAddonItem)
     }
 }
 
-/** One poster row per catalogue, showing only the titles of [type]. */
+/** One poster row per catalogue, exactly as the addon lists it. */
 private fun androidx.compose.foundation.lazy.LazyListScope.addonCatalogueRows(
     rows: List<AddonRow>,
-    type: String,
     onOpen: (AddonItem) -> Unit,
 ) {
     items(rows.size, key = { "catalogue-$it" }) { index ->
         val row = rows[index]
-        val shown = row.items.filter { it.type == type }
+        val shown = row.items
         Column {
             Spacer(Modifier.height(12.dp))
             SectionTitle(row.title)
@@ -125,27 +122,29 @@ private fun androidx.compose.foundation.lazy.LazyListScope.addonCatalogueRows(
 
 @Composable
 private fun CinemaContent(
-    isTv: Boolean,
     state: UiState,
     trailerFor: suspend (Title, Set<String>) -> String?,
     onOpenTitle: (Title) -> Unit,
     catalogues: List<AddonRow>,
-    catalogueType: String,
     onOpenAddonItem: (AddonItem) -> Unit,
 ) {
-    val trending = if (isTv) state.trendingSeries else state.trendingMovies
-    val popular = if (isTv) state.popularSeries else state.popularMovies
+    val tabs = listOf(
+        "Trending movies" to state.trendingMovies,
+        "Trending series" to state.trendingSeries,
+        "Popular movies" to state.popularMovies,
+        "Popular series" to state.popularSeries,
+    ).filter { it.second.isNotEmpty() }
     var tab by remember { mutableIntStateOf(0) }
-    val list = if (tab == 0) trending else popular
-    var selected by remember(isTv, tab) { mutableStateOf<Title?>(null) }
+    val list = tabs.getOrNull(tab)?.second ?: tabs.firstOrNull()?.second.orEmpty()
+    var selected by remember(tab) { mutableStateOf<Title?>(null) }
     val current = selected ?: list.firstOrNull()
     var trailer by remember { mutableStateOf<String?>(null) }
     var showTrailer by remember { mutableStateOf(false) }
     var trailerPlaying by remember { mutableStateOf(false) }
-    var badVideos by remember(current?.id, isTv) { mutableStateOf(emptySet<String>()) }
+    var badVideos by remember(current?.id) { mutableStateOf(emptySet<String>()) }
     var fullscreen by remember { mutableStateOf(false) }
 
-    LaunchedEffect(current?.id, isTv, badVideos) {
+    LaunchedEffect(current?.id, badVideos) {
         trailer = null
         showTrailer = false
         trailerPlaying = false
@@ -242,7 +241,7 @@ private fun CinemaContent(
                         listOf(
                             if (current.rating > 0) "%.1f rating".format(current.rating) else "",
                             current.year,
-                            if (isTv) "Series" else "Movie",
+                            if (current.isTv) "Series" else "Movie",
                         ).filter { it.isNotBlank() }.joinToString("  ·  "),
                         color = Palette.Gold,
                         fontSize = 15.sp,
@@ -262,8 +261,9 @@ private fun CinemaContent(
                         Pill("Watch", onClick = { onOpenTitle(current) }, primary = true)
                         if (trailer != null) Pill("Trailer", onClick = { fullscreen = true })
                     }
-                    Pill("Trending", onClick = { tab = 0 }, primary = false)
-                    Pill("Popular", onClick = { tab = 1 }, primary = false)
+                    tabs.forEachIndexed { index, (label, _) ->
+                        Pill(label, onClick = { tab = index }, primary = false)
+                    }
                 }
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -302,7 +302,7 @@ private fun CinemaContent(
             }
             if (catalogues.isNotEmpty()) {
                 item(key = "cataloguesPad") { Spacer(Modifier.height(4.dp)) }
-                addonCatalogueRows(catalogues, catalogueType, onOpenAddonItem)
+                addonCatalogueRows(catalogues, onOpenAddonItem)
             }
             }
         }

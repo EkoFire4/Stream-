@@ -19,6 +19,8 @@ data class AppSettings(
     // Playback
     val autoFailover: Boolean = true,
     val autoRestart: Boolean = true,
+    val autoplayNext: Boolean = true,
+    val skipIntroSeconds: Int = 85,
     val stallSeconds: Int = 15,
     val bufferSeconds: Int = 30,
     // Home screen
@@ -27,6 +29,8 @@ data class AppSettings(
     // Sports
     val hideSpoilers: Boolean = false,
     val homeMyTeamsOnly: Boolean = false,
+    val kickoffAlerts: Boolean = true,
+    val alertLeadMinutes: Int = 10,
     val spotlightTrailers: Boolean = true,
     val reduceMotion: Boolean = false,
     // Playlists
@@ -43,6 +47,8 @@ object SettingsOptions {
     val stallSeconds = listOf(8, 15, 30)
     val bufferSeconds = listOf(15, 30, 60)
     val refreshHours = listOf(0, 6, 12, 24)
+    val alertLeadMinutes = listOf(5, 10, 30, 60)
+    val skipIntroSeconds = listOf(0, 60, 85, 120)
     val audioLanguages = listOf("", "en", "es", "fr", "de", "it", "pt")
     val subtitleLanguages = listOf("", "off", "en", "es", "fr", "de", "it", "pt")
 
@@ -86,12 +92,16 @@ class SettingsStore(context: Context) {
             plugins = prefs.getString("plugins", "").orEmpty().lines().filter { it.isNotBlank() },
             autoFailover = prefs.getBoolean("auto_failover", defaults.autoFailover),
             autoRestart = prefs.getBoolean("auto_restart", defaults.autoRestart),
+            autoplayNext = prefs.getBoolean("autoplay_next", defaults.autoplayNext),
+            skipIntroSeconds = SettingsOptions.snap(prefs.getInt("skip_intro", defaults.skipIntroSeconds), SettingsOptions.skipIntroSeconds),
             stallSeconds = SettingsOptions.snap(prefs.getInt("stall_seconds", defaults.stallSeconds), SettingsOptions.stallSeconds),
             bufferSeconds = SettingsOptions.snap(prefs.getInt("buffer_seconds", defaults.bufferSeconds), SettingsOptions.bufferSeconds),
             showLiveRow = prefs.getBoolean("show_live_row", defaults.showLiveRow),
             showOnYourChannels = prefs.getBoolean("show_on_channels", defaults.showOnYourChannels),
             hideSpoilers = prefs.getBoolean("hide_spoilers", defaults.hideSpoilers),
             homeMyTeamsOnly = prefs.getBoolean("home_my_teams", defaults.homeMyTeamsOnly),
+            kickoffAlerts = prefs.getBoolean("kickoff_alerts", defaults.kickoffAlerts),
+            alertLeadMinutes = SettingsOptions.snap(prefs.getInt("alert_lead", defaults.alertLeadMinutes), SettingsOptions.alertLeadMinutes),
             spotlightTrailers = prefs.getBoolean("spotlight_trailers", defaults.spotlightTrailers),
             reduceMotion = prefs.getBoolean("reduce_motion", defaults.reduceMotion),
             refreshHours = SettingsOptions.snap(prefs.getInt("refresh_hours", defaults.refreshHours), SettingsOptions.refreshHours),
@@ -119,12 +129,16 @@ class SettingsStore(context: Context) {
             .putString("plugins", settings.plugins.joinToString("\n"))
             .putBoolean("auto_failover", settings.autoFailover)
             .putBoolean("auto_restart", settings.autoRestart)
+            .putBoolean("autoplay_next", settings.autoplayNext)
+            .putInt("skip_intro", settings.skipIntroSeconds)
             .putInt("stall_seconds", settings.stallSeconds)
             .putInt("buffer_seconds", settings.bufferSeconds)
             .putBoolean("show_live_row", settings.showLiveRow)
             .putBoolean("show_on_channels", settings.showOnYourChannels)
             .putBoolean("hide_spoilers", settings.hideSpoilers)
             .putBoolean("home_my_teams", settings.homeMyTeamsOnly)
+            .putBoolean("kickoff_alerts", settings.kickoffAlerts)
+            .putInt("alert_lead", settings.alertLeadMinutes)
             .putBoolean("spotlight_trailers", settings.spotlightTrailers)
             .putBoolean("reduce_motion", settings.reduceMotion)
             .putInt("refresh_hours", settings.refreshHours)
