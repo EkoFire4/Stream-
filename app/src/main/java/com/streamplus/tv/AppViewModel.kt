@@ -20,6 +20,8 @@ import com.streamplus.tv.iptv.ChannelLinks
 import com.streamplus.tv.iptv.M3uParser
 import com.streamplus.tv.iptv.Playlists
 import com.streamplus.tv.iptv.StalkerAccount
+import com.streamplus.tv.iptv.XtreamLogin
+import com.streamplus.tv.iptv.XtreamStatus
 import com.streamplus.tv.iptv.StalkerLink
 import com.streamplus.tv.iptv.StalkerClient
 import com.streamplus.tv.iptv.StreamHealth
@@ -168,7 +170,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         store.save(new)
         _state.update { it.copy(settings = new) }
         if (new.leagues != old.leagues) loadGames()
-        if (Playlists.urls(new.playlistUrl, new.extraPlaylists) != Playlists.urls(old.playlistUrl, old.extraPlaylists) ||
+        if (Playlists.urls(new.playlistUrl, new.extraPlaylists, new.xtreamLogins) !=
+            Playlists.urls(old.playlistUrl, old.extraPlaylists, old.xtreamLogins) ||
             new.stalkerPortals != old.stalkerPortals
         ) loadChannels()
         if (new.epgUrl != old.epgUrl) loadEpg()
@@ -319,9 +322,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Asks the provider about a saved Xtream login. Null when it can't be reached or isn't an Xtream server. */
+    suspend fun xtreamStatus(line: String): XtreamStatus? = withContext(Dispatchers.IO) {
+        val account = XtreamLogin.parse(line) ?: return@withContext null
+        runCatching {
+            http.newCall(Request.Builder().url(XtreamLogin.statusUrl(account)).build()).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                XtreamLogin.parseStatus(response.body?.string().orEmpty())
+            }
+        }.getOrNull()
+    }
+
     private fun loadChannels() {
         val settings = _state.value.settings
-        val urls = Playlists.urls(settings.playlistUrl, settings.extraPlaylists)
+        val urls = Playlists.urls(settings.playlistUrl, settings.extraPlaylists, settings.xtreamLogins)
         val accounts = settings.stalkerPortals.mapNotNull { StalkerAccount.parse(it) }
         if (urls.isEmpty() && accounts.isEmpty()) {
             _state.update { it.copy(channels = emptyList(), message = null) }
