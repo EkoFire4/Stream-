@@ -28,6 +28,7 @@ import com.streamplus.tv.sports.Game
 import com.streamplus.tv.ui.AddonDetailScreen
 import com.streamplus.tv.ui.AddonsScreen
 import com.streamplus.tv.ui.CinemaScreen
+import com.streamplus.tv.ui.GuideScreen
 import com.streamplus.tv.ui.HomeScreen
 import com.streamplus.tv.ui.LiveTvScreen
 import com.streamplus.tv.ui.Palette
@@ -100,6 +101,11 @@ class MainActivity : ComponentActivity() {
                                     onPlay = { playing = it },
                                     onOpenSettings = openSettings,
                                     onToggleFavorite = viewModel::toggleFavorite,
+                                )
+                                Screen.Guide -> GuideScreen(
+                                    state = state,
+                                    onPlay = { playing = it },
+                                    onOpenSettings = openSettings,
                                 )
                                 Screen.Sports -> SportsScreen(
                                     state = state,
