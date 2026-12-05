@@ -56,6 +56,11 @@ fun MatchCentreScreen(
     onPlay: (Channel) -> Unit,
     onClose: () -> Unit,
     onToggleTeam: (String) -> Unit = {},
+    multiViewCount: Int = 0,
+    inMultiView: (Channel) -> Boolean = { false },
+    onAddToMultiView: (Channel) -> Unit = {},
+    onStartMultiView: () -> Unit = {},
+    onClearMultiView: () -> Unit = {},
 ) {
     BackHandler(onBack = onClose)
     var detail by remember(game.key) { mutableStateOf<MatchDetail?>(null) }
@@ -124,6 +129,19 @@ fun MatchCentreScreen(
                         ) {
                             items(channels, key = { it.channel.url }) { match ->
                                 ChannelOption(match, onClick = { onPlay(match.channel) })
+                            }
+                        }
+                        if (current.isLive) {
+                            // Watch several games at once: add this one's best channel, then start.
+                            val best = channels.first().channel
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                if (inMultiView(best)) {
+                                    Pill("In multi-view", onClick = {})
+                                } else if (multiViewCount < MULTI_VIEW_MAX) {
+                                    Pill("Add to multi-view", onClick = { onAddToMultiView(best) })
+                                }
+                                if (multiViewCount >= 2) Pill("Start multi-view ($multiViewCount)", onClick = onStartMultiView, primary = true)
+                                if (multiViewCount > 0) Pill("Clear", onClick = onClearMultiView)
                             }
                         }
                     }

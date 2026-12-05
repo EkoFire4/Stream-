@@ -62,6 +62,8 @@ class MainActivity : ComponentActivity() {
                 var playing by remember { mutableStateOf<Channel?>(null) }
                 var playingAlternates by remember { mutableStateOf<List<Channel>>(emptyList()) }
                 var playingExtras by remember { mutableStateOf(com.streamplus.tv.playback.PlayExtras()) }
+                var multiChannels by remember { mutableStateOf<List<Channel>>(emptyList()) }
+                var showMulti by remember { mutableStateOf(false) }
                 var detail by remember { mutableStateOf<AddonItem?>(null) }
                 var screen by rememberSaveable { mutableStateOf(Screen.Home) }
                 var matchGame by remember { mutableStateOf<Game?>(null) }
@@ -109,6 +111,13 @@ class MainActivity : ComponentActivity() {
                         onProgress = { pos, dur -> viewModel.saveProgress(channel, pos, dur) },
                         audioLanguage = state.settings.audioLanguage,
                         subtitleLanguage = state.settings.subtitleLanguage,
+                    )
+                } else if (showMulti && multiChannels.size >= 2) {
+                    com.streamplus.tv.ui.MultiViewScreen(
+                        channels = multiChannels,
+                        resolve = viewModel::resolveStream,
+                        onOpen = { chosen -> showMulti = false; playingAlternates = emptyList(); playing = chosen },
+                        onBack = { showMulti = false },
                     )
                 } else if (item != null) {
                     AddonDetailScreen(
@@ -241,6 +250,11 @@ class MainActivity : ComponentActivity() {
                                     playing = channel
                                 },
                                 onClose = { matchGame = null },
+                                multiViewCount = multiChannels.size,
+                                inMultiView = { c -> multiChannels.any { it.url == c.url } },
+                                onAddToMultiView = { c -> multiChannels = (multiChannels + c).distinctBy { it.url } },
+                                onStartMultiView = { matchGame = null; showMulti = true },
+                                onClearMultiView = { multiChannels = emptyList() },
                                 onToggleTeam = { team ->
                                     viewModel.toggleTeam(team)
                                     // Android 13 and later ask before showing reminders.
