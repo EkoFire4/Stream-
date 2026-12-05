@@ -15,8 +15,10 @@ import com.streamplus.tv.data.SettingsStore
 import com.streamplus.tv.epg.EpgIndex
 import com.streamplus.tv.epg.XmltvParser
 import com.streamplus.tv.iptv.Channel
+import com.streamplus.tv.iptv.ChannelLinks
 import com.streamplus.tv.iptv.M3uParser
 import com.streamplus.tv.iptv.Playlists
+import com.streamplus.tv.iptv.StreamHealth
 import com.streamplus.tv.media.Title
 import com.streamplus.tv.pairing.PairingServer
 import fi.iki.elonen.NanoHTTPD
@@ -71,6 +73,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val http = OkHttpClient()
     private val espn = EspnClient(http)
     private val trailerCache = ConcurrentHashMap<String, String>()
+    private val streamHealth = StreamHealth()
 
     private val _state = MutableStateFlow(UiState(settings = store.load()))
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -286,6 +289,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             recomputeMatches()
         }
+    }
+
+    /**
+     * The links to try for [channel], best first: the link itself plus other links to
+     * the same channel from the loaded playlists. Anything that isn't a playlist
+     * channel (for example an addon stream) is played on its own.
+     */
+    fun candidatesFor(channel: Channel): List<Channel> {
+        val all = _state.value.channels
+        if (all.none { it.url == channel.url }) return listOf(channel)
+        val options = listOf(channel) + ChannelLinks.alternatives(channel, all)
+        return streamHealth.order(options, System.currentTimeMillis())
+    }
+
+    fun reportLink(channel: Channel, worked: Boolean) {
+        val now = System.currentTimeMillis()
+        if (worked) streamHealth.recordSuccess(channel.url, now) else streamHealth.recordFailure(channel.url, now)
     }
 
     fun toggleFavorite(channel: Channel) {

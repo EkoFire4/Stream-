@@ -55,7 +55,13 @@ class MainActivity : ComponentActivity() {
                 val channel = playing
                 val item = detail
                 if (channel != null) {
-                    PlayerScreen(channel = channel, onBack = { playing = null })
+                    val candidates = remember(channel.url) { viewModel.candidatesFor(channel) }
+                    PlayerScreen(
+                        channel = channel,
+                        onBack = { playing = null },
+                        candidates = candidates,
+                        onLinkResult = viewModel::reportLink,
+                    )
                 } else if (item != null) {
                     AddonDetailScreen(
                         item = item,

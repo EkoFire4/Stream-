@@ -46,10 +46,12 @@ class EpgIndex(
         /**
          * Reduces a channel name to letters and digits so names from a playlist and
          * a guide can be compared. A plus sign is kept as "plus", so "Sky Sports+"
-         * and "Sky Sports" stay different channels.
+         * and "Sky Sports" stay different channels. With [keepPrefix] the provider
+         * prefix (such as "UK" or "DE") stays part of the key, so channels with the
+         * same generic name in different countries are not mixed up.
          */
-        fun normalize(name: String): String =
-            name.replace(countryPrefix, "")
+        fun normalize(name: String, keepPrefix: Boolean = false): String =
+            (if (keepPrefix) name else name.replace(countryPrefix, ""))
                 .replace(countryTag, " ")
                 .lowercase()
                 .replace("+", "plus")
