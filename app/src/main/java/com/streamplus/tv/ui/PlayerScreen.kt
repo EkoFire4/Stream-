@@ -122,12 +122,13 @@ fun PlayerScreen(
             )
             .build()
             .also { exo ->
-                exo.videoChangeFrameRateStrategy =
+                exo.setVideoChangeFrameRateStrategy(
                     if (com.streamplus.tv.playback.PlaybackQuality.matchFrameRate(frameMatch, channel.live)) {
                         androidx.media3.common.C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS
                     } else {
                         androidx.media3.common.C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
-                    }
+                    },
+                )
                 exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().apply {
                     if (audioLanguage.isNotBlank()) setPreferredAudioLanguage(audioLanguage)
                     when (subtitleLanguage) {
