@@ -55,6 +55,12 @@ fun AddonsScreen(
     onLoadMore: (AddonRow) -> Unit = {},
     onGenre: (AddonRow, String?) -> Unit = { _, _ -> },
 ) {
+    val shelves = remember(state.addonRows, state.library) {
+        val mine = if (state.library.isEmpty()) emptyList() else listOf(
+            AddonRow("My List", state.library.map(com.streamplus.tv.library.Library::toAddon), key = "my-list"),
+        )
+        mine + state.addonRows
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 48.dp, vertical = 32.dp),
@@ -83,15 +89,15 @@ fun AddonsScreen(
                     Pill("Open settings", onClick = onOpenSettings)
                 }
             }
-            state.addonRows.isEmpty() -> item(key = "empty") {
+            shelves.isEmpty() -> item(key = "empty") {
                 Text(
                     if (state.addonsLoading) "Loading your addons…" else "Your addons didn't return any catalogs.",
                     color = Palette.TextSecondary,
                     fontSize = 16.sp,
                 )
             }
-            else -> items(state.addonRows.size, key = { state.addonRows[it].key }) { index ->
-                CatalogueRow(state.addonRows[index], onOpen, onLoadMore, onGenre)
+            else -> items(shelves.size, key = { shelves[it].key }) { index ->
+                CatalogueRow(shelves[index], onOpen, onLoadMore, onGenre)
             }
         }
     }
@@ -178,6 +184,10 @@ fun AddonDetailScreen(
     onPlay: (Channel, List<Channel>, PlayExtras) -> Unit,
     onBack: () -> Unit,
     loadRatings: suspend (AddonItem) -> String = { "" },
+    inLibrary: Boolean = false,
+    watched: Set<String> = emptySet(),
+    onToggleLibrary: (AddonItem) -> Unit = {},
+    onSetWatched: (List<String>, Boolean) -> Unit = { _, _ -> },
 ) {
     BackHandler(onBack = onBack)
     var ratings by remember(item) { mutableStateOf("") }
@@ -250,7 +260,14 @@ fun AddonDetailScreen(
         ) {
             item(key = "head") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Pill("Back", onClick = onBack, modifier = Modifier.focusRequester(backFocus))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Pill("Back", onClick = onBack, modifier = Modifier.focusRequester(backFocus))
+                        Pill(if (inLibrary) "Remove from My List" else "Add to My List", onClick = { onToggleLibrary(item) }, primary = inLibrary)
+                        if (!isSeries) {
+                            val done = item.id in watched
+                            Pill(if (done) "Watched, tap to undo" else "Mark watched", onClick = { onSetWatched(listOf(item.id), !done) }, primary = done)
+                        }
+                    }
                     Spacer(Modifier.height(8.dp))
                     Text(
                         item.name,
@@ -288,6 +305,21 @@ fun AddonDetailScreen(
                         Text("This addon didn't list any episodes.", color = Palette.TextSecondary, fontSize = 16.sp)
                     }
                 } else {
+                    item(key = "progress") {
+                        val (done, total) = com.streamplus.tv.library.Library.progress(episodes.orEmpty(), watched)
+                        val upcoming = com.streamplus.tv.library.Library.nextUnwatched(episodes.orEmpty(), watched)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("$done of $total episodes watched", color = Palette.TextSecondary, fontSize = 15.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                if (upcoming != null && done > 0) {
+                                    Pill("Next up: S${upcoming.season} E${upcoming.number}", onClick = { season = upcoming.season; chosen = upcoming })
+                                }
+                                val ids = episodes.orEmpty().filter { it.season == season }.map { it.id }
+                                val allDone = ids.isNotEmpty() && ids.all { it in watched }
+                                Pill(if (allDone) "Mark season unwatched" else "Mark season watched", onClick = { onSetWatched(ids, !allDone) })
+                            }
+                        }
+                    }
                     item(key = "seasons") {
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -317,7 +349,7 @@ fun AddonDetailScreen(
                                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                             ) {
                                 Text(
-                                    episode.number.toString(),
+                                    if (episode.id in watched) "✓" else episode.number.toString(),
                                     color = Palette.Gold,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
@@ -388,6 +420,7 @@ fun AddonDetailScreen(
                                                     null
                                                 },
                                                 episode = episode != null,
+                                watchedId = episode?.id ?: item.id,
                                             ),
                                         )
                         }

@@ -110,6 +110,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     private val stalker = StalkerClient(http)
+    private val initialLibrary = com.streamplus.tv.library.Library.decode(
+        app.getSharedPreferences(LIBRARY_PREFS, 0).getString(LIBRARY_KEY, "").orEmpty(),
+    )
     private val recorder = Recorder(http)
     private val recordingStore = RecordingStore(app)
     private val recordingJobs = ConcurrentHashMap<String, Job>()
@@ -118,6 +121,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(
         UiState(
             settings = store.load(),
+            library = initialLibrary.list,
+            watched = initialLibrary.watched.toSet(),
             history = WatchHistory.decode(app.getSharedPreferences(HISTORY_PREFS, 0).getString(HISTORY_KEY, "").orEmpty()),
         ),
     )
@@ -465,6 +470,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(history = updated) }
         saveHistory(updated)
     }
+
+    private fun persistLibrary() {
+        val st = _state.value
+        getApplication<Application>().getSharedPreferences(LIBRARY_PREFS, 0).edit()
+            .putString(LIBRARY_KEY, com.streamplus.tv.library.Library.encode(com.streamplus.tv.library.LibraryData(st.library, st.watched.toList())))
+            .apply()
+    }
+
+    fun toggleLibrary(item: AddonItem) {
+        val entry = com.streamplus.tv.library.Library.toLibrary(item, System.currentTimeMillis())
+        _state.update { it.copy(library = com.streamplus.tv.library.Library.toggle(it.library, entry)) }
+        persistLibrary()
+    }
+
+    fun setWatched(ids: List<String>, on: Boolean) {
+        val current = _state.value.watched
+        val next = com.streamplus.tv.library.Library.setAllWatched(current.toList(), ids, on).toSet()
+        if (next == current) return
+        _state.update { it.copy(watched = next) }
+        persistLibrary()
+    }
+
+    /** Called often while something plays, so it does nothing when the mark is already there. */
+    fun markWatched(id: String) = setWatched(listOf(id), true)
 
     fun dismissHistory(url: String) {
         val updated = WatchHistory.remove(_state.value.history, url)
@@ -865,6 +894,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 private const val HISTORY_PREFS = "watch_history"
 private const val HISTORY_KEY = "data"
 private const val MAX_ROW_ITEMS = 1000
+private const val LIBRARY_PREFS = "library"
+private const val LIBRARY_KEY = "data"
 private const val HEALTH_PREFS = "stream_health"
 private const val HEALTH_KEY = "data"
 
