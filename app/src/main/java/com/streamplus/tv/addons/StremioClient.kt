@@ -41,7 +41,18 @@ data class AddonRow(val title: String, val items: List<AddonItem>)
 
 data class Episode(val id: String, val season: Int, val number: Int, val title: String)
 
-data class AddonStream(val label: String, val url: String?)
+/**
+ * One stream from an addon. [source] is the addon's name (Torrentio, AIOStreams...), [detail]
+ * is what that addon says about the stream, and [health] is 0 for a link that worked lately,
+ * 1 for unknown and 2 for one that just failed.
+ */
+data class AddonStream(
+    val label: String,
+    val url: String?,
+    val source: String = "",
+    val detail: String = "",
+    val health: Int = 1,
+)
 
 data class StreamResult(val streams: List<AddonStream>, val skipped: Int)
 
@@ -151,7 +162,12 @@ class StremioClient(private val http: OkHttpClient) {
                 s["name"].str()?.replace('\n', ' '),
                 (s["title"].str() ?: s["description"].str())?.replace('\n', ' '),
             ).joinToString("  ·  ")
-            AddonStream(label = "${manifest.name}  ·  $details".trimEnd(' ', '·'), url = url)
+            AddonStream(
+                label = "${manifest.name}  ·  $details".trimEnd(' ', '·'),
+                url = url,
+                source = manifest.name,
+                detail = details.ifBlank { manifest.name },
+            )
         }.orEmpty()
     }
 

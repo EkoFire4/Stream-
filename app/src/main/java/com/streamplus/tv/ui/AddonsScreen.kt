@@ -39,6 +39,7 @@ import coil.compose.AsyncImage
 import com.streamplus.tv.UiState
 import com.streamplus.tv.addons.AddonItem
 import com.streamplus.tv.addons.Episode
+import com.streamplus.tv.addons.StreamGroups
 import com.streamplus.tv.addons.StreamResult
 import com.streamplus.tv.iptv.Channel
 
@@ -153,6 +154,7 @@ fun AddonDetailScreen(
     var season by remember(item) { mutableIntStateOf(1) }
     var chosen by remember(item) { mutableStateOf<Episode?>(null) }
     var result by remember(item) { mutableStateOf<StreamResult?>(null) }
+    var expandedSources by remember(item) { mutableStateOf(emptySet<String>()) }
     var loading by remember(item) { mutableStateOf(false) }
     val backFocus = remember { FocusRequester() }
 
@@ -324,37 +326,61 @@ fun AddonDetailScreen(
                                 Text("No playable streams found.", color = Palette.TextSecondary, fontSize = 16.sp)
                             }
                         }
-                        val playable = current.streams.filter { it.url != null }
-                        items(playable.size, key = { "stream-$it" }) { index ->
-                            val stream = playable[index]
-                            FocusCard(
-                                onClick = {
-                                    val url = stream.url ?: return@FocusCard
-                                    val label = chosen?.let { "${item.name}  S${it.season} E${it.number}" } ?: item.name
-                                    fun asChannel(u: String) = Channel(
-                                        id = u,
-                                        name = label,
-                                        url = u,
-                                        group = "Addon",
-                                        logo = item.poster,
-                                        live = false,
+                        val groups = StreamGroups.build(current.streams.filter { it.url != null })
+                        // Streams that fail fall through to the others in the order they are shown here.
+                        val playable = groups.flatMap { it.streams }
+                        groups.forEach { group ->
+                            val open = group.source in expandedSources
+                            val shown = if (open) group.streams else group.streams.take(STREAMS_PER_SOURCE)
+                            item(key = "source-${group.source}") {
+                                Column {
+                                    Spacer(Modifier.height(12.dp))
+                                    Text(
+                                        "${group.source}  ·  ${group.streams.size}",
+                                        color = Palette.Gold,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.SemiBold,
                                     )
-                                    // If this stream fails, the player tries the others in the list.
-                                    onPlay(
-                                        asChannel(url),
-                                        playable.mapNotNull { it.url }.filter { it != url }.map(::asChannel),
+                                }
+                            }
+                            items(shown.size, key = { "stream-${group.source}-$it" }) { index ->
+                                val stream = shown[index]
+                                FocusCard(
+                                    onClick = {
+                                        val url = stream.url ?: return@FocusCard
+                                        val label = chosen?.let { "${item.name}  S${it.season} E${it.number}" } ?: item.name
+                                        fun asChannel(u: String) = Channel(
+                                            id = u,
+                                            name = label,
+                                            url = u,
+                                            group = "Addon",
+                                            logo = item.poster,
+                                            live = false,
+                                        )
+                                        onPlay(
+                                            asChannel(url),
+                                            playable.mapNotNull { it.url }.filter { it != url }.map(::asChannel),
+                                        )
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        stream.detail.ifBlank { stream.label },
+                                        color = Palette.TextPrimary,
+                                        fontSize = 15.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
                                     )
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    stream.label,
-                                    color = Palette.TextPrimary,
-                                    fontSize = 15.sp,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-                                )
+                                }
+                            }
+                            if (!open && group.streams.size > STREAMS_PER_SOURCE) {
+                                item(key = "more-${group.source}") {
+                                    Pill(
+                                        "Show all ${group.streams.size}",
+                                        onClick = { expandedSources = expandedSources + group.source },
+                                    )
+                                }
                             }
                         }
                         if (current.skipped > 0) {
@@ -372,3 +398,5 @@ fun AddonDetailScreen(
         }
     }
 }
+
+private const val STREAMS_PER_SOURCE = 6

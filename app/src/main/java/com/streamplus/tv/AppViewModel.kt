@@ -400,12 +400,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         val now = System.currentTimeMillis()
         // Streams that worked before come first, ones that recently failed come last.
-        val playable = all.filter { it.url != null }.sortedBy { s ->
-            when (streamHealth.status(s.url.orEmpty(), now)) {
-                StreamHealth.Status.Good -> 0
-                StreamHealth.Status.Unknown -> 1
-                StreamHealth.Status.Bad -> 2
-            }
+        val playable = all.filter { it.url != null }.map { s ->
+            s.copy(
+                health = when (streamHealth.status(s.url.orEmpty(), now)) {
+                    StreamHealth.Status.Good -> 0
+                    StreamHealth.Status.Unknown -> 1
+                    StreamHealth.Status.Bad -> 2
+                },
+            )
         }
         return StreamResult(streams = playable, skipped = all.count { it.url == null })
     }
