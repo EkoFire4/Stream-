@@ -188,16 +188,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenSettings = openSettings,
                                     onPlay = { playing = it },
                                 )
-                                Screen.Movies -> CinemaScreen(
-                                    isTv = false,
-                                    state = state,
-                                    trailerFor = viewModel::trailerFor,
-                                    onOpenSettings = openSettings,
-                                    onOpenTitle = openTitle,
-                                    onOpenAddonItem = { detail = it },
-                                )
-                                Screen.Series -> CinemaScreen(
-                                    isTv = true,
+                                Screen.Media -> CinemaScreen(
                                     state = state,
                                     trailerFor = viewModel::trailerFor,
                                     onOpenSettings = openSettings,

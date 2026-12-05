@@ -113,8 +113,8 @@ fun SearchScreen(
                 }
             }
         }
-        titleRow("movies", "Movies", results.movies, Screen.Movies, onOpen)
-        titleRow("series", "Series", results.series, Screen.Series, onOpen)
+        titleRow("movies", "Movies", results.movies, Screen.Media, onOpen)
+        titleRow("series", "Series", results.series, Screen.Media, onOpen)
     }
 }
 
