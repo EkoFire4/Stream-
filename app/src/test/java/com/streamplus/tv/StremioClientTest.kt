@@ -1,9 +1,14 @@
 package com.streamplus.tv
 
+import com.streamplus.tv.addons.AddonCatalog
+import com.streamplus.tv.addons.AddonItem
+import com.streamplus.tv.addons.AddonManifest
+import com.streamplus.tv.addons.AddonUrls
 import com.streamplus.tv.addons.StremioClient
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -110,5 +115,108 @@ class StremioClientTest {
         }
 
         assertEquals("Addon returned 404", error.message)
+    }
+
+    private val manifest = AddonManifest(
+        base = "https://addon.example.com",
+        name = "Cinemeta",
+        catalogs = emptyList(),
+        providesStreams = true,
+        streamTypes = setOf("movie", "series"),
+        idPrefixes = listOf("tt"),
+    )
+
+    private fun item(type: String) = AddonItem(
+        id = "tt123", type = type, name = "N", poster = null, background = null,
+        description = "", year = "", rating = "", addonBase = manifest.base,
+    )
+
+    @Test
+    fun encodeMatchesAndroidUriEncoding() {
+        assertEquals("tt0111161", AddonUrls.encode("tt0111161"))
+        assertEquals("tt1:1:2", AddonUrls.encode("tt1:1:2", ":"))
+        assertEquals("tt1%3A1%3A2", AddonUrls.encode("tt1:1:2"))
+        assertEquals("a%20b%2Fc", AddonUrls.encode("a b/c"))
+        assertEquals("%C3%A9", AddonUrls.encode("\u00e9"))
+        assertEquals("_-!.~'()*", AddonUrls.encode("_-!.~'()*"))
+        assertEquals("100%25", AddonUrls.encode("100%"))
+    }
+
+    @Test
+    fun catalogBuildsRowFromMetas() {
+        val json = """
+            {"metas":[
+              {"id":"tt1","name":"One","type":"movie","poster":"http://p/1.jpg","releaseInfo":"2020","imdbRating":"7.1","description":"d"},
+              {"id":"tt2","name":"Two","year":"2019"},
+              {"id":"tt3"},
+              {"name":"No id"}
+            ]}
+        """.trimIndent()
+        val http = FakeHttp.ok(json)
+
+        val row = runBlocking {
+            StremioClient(http.client).catalog(manifest, AddonCatalog("movie", "top rated", "Popular"))
+        }
+
+        assertEquals("Cinemeta  \u00b7  Popular", row.title)
+        assertEquals("/catalog/movie/top%20rated.json", http.requests.single().url.encodedPath)
+        assertEquals(listOf("tt1", "tt2"), row.items.map { it.id })
+        assertEquals("2020", row.items[0].year)
+        assertEquals("7.1", row.items[0].rating)
+        assertEquals("http://p/1.jpg", row.items[0].poster)
+        assertEquals("movie", row.items[1].type)
+        assertEquals("2019", row.items[1].year)
+        assertEquals("https://addon.example.com", row.items[0].addonBase)
+    }
+
+    @Test
+    fun episodesAreSortedBySeasonWithSpecialsLast() {
+        val json = """
+            {"meta":{"videos":[
+              {"id":"tt123:0:1","season":0,"episode":1,"title":"Special"},
+              {"id":"tt123:2:1","season":2,"episode":1},
+              {"id":"tt123:1:2","season":1,"number":2,"name":"Second"},
+              {"id":"tt123:1:1","season":1,"episode":1,"title":"First"},
+              {"season":1,"episode":9}
+            ]}}
+        """.trimIndent()
+        val http = FakeHttp.ok(json)
+
+        val episodes = runBlocking { StremioClient(http.client).episodes(item("series")) }
+
+        assertEquals(listOf("tt123:1:1", "tt123:1:2", "tt123:2:1", "tt123:0:1"), episodes.map { it.id })
+        assertEquals(listOf("First", "Second", "Episode 1", "Special"), episodes.map { it.title })
+        assertEquals("/meta/series/tt123.json", http.requests.single().url.encodedPath)
+    }
+
+    @Test
+    fun episodesAreEmptyWhenThereIsNoMeta() {
+        val http = FakeHttp.ok("""{"other":1}""")
+
+        assertEquals(0, runBlocking { StremioClient(http.client).episodes(item("movie")) }.size)
+    }
+
+    @Test
+    fun streamsKeepOnlyDirectWebLinksPlayable() {
+        val json = """
+            {"streams":[
+              {"url":"https://cdn.example.com/a.mp4","name":"1080p","title":"Great\nrelease"},
+              {"infoHash":"abc","name":"Torrent"},
+              {"url":"magnet:?xt=urn:btih:abc","title":"Magnet"},
+              {"url":"HTTP://cdn.example.com/b.m3u8"}
+            ]}
+        """.trimIndent()
+        val http = FakeHttp.ok(json)
+
+        val streams = runBlocking { StremioClient(http.client).streams(manifest, "series", "tt123:1:2") }
+
+        assertEquals(4, streams.size)
+        assertEquals("https://cdn.example.com/a.mp4", streams[0].url)
+        assertEquals("Cinemeta  \u00b7  1080p  \u00b7  Great release", streams[0].label)
+        assertNull(streams[1].url)
+        assertNull(streams[2].url)
+        assertEquals("HTTP://cdn.example.com/b.m3u8", streams[3].url)
+        assertEquals("Cinemeta", streams[3].label)
+        assertEquals("/stream/series/tt123:1:2.json", http.requests.single().url.encodedPath)
     }
 }
