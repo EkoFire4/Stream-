@@ -34,11 +34,27 @@ class EpgIndex(
     }
 
     companion object {
-        private val qualityTags = Regex("\\b(hd|fhd|uhd|sd|4k|hevc)\\b")
+        // Provider prefixes such as "UK┃ " or "FR | " at the start of a channel name.
+        private val countryPrefix = Regex("^\\s*[A-Za-z0-9]{2,5}\\s*[\\u2503\\u2502\\uFF5C|]\\s*")
+
+        // Two or three letter tags such as "[UK]" or "(US)". Longer brackets can be part of the name.
+        private val countryTag = Regex("[\\[(][A-Za-z]{2,3}[\\])]")
+
+        private val qualityTags = Regex("\\b(hd|fhd|uhd|sd|4k|8k|hevc|h264|h265|1080p|1080i|720p|50fps|60fps|dolby)\\b")
         private val nonAlphanumeric = Regex("[^a-z0-9]")
 
+        /**
+         * Reduces a channel name to letters and digits so names from a playlist and
+         * a guide can be compared. A plus sign is kept as "plus", so "Sky Sports+"
+         * and "Sky Sports" stay different channels.
+         */
         fun normalize(name: String): String =
-            name.lowercase().replace(qualityTags, "").replace(nonAlphanumeric, "")
+            name.replace(countryPrefix, "")
+                .replace(countryTag, " ")
+                .lowercase()
+                .replace("+", "plus")
+                .replace(qualityTags, "")
+                .replace(nonAlphanumeric, "")
     }
 }
 
