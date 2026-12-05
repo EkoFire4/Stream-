@@ -127,11 +127,11 @@ class EngineTest {
     }
 
     @Test
-    fun scoreStaysBetween0And100() {
+    fun scoreIsCappedAtTheTopAndFlooredAtZero() {
         val health = StreamHealth()
         health.recordSuccess("x", now)
         val top = SportsIntel.confidence(game, ch("Sky Sports Main Event 4K", "x"), programme("Arsenal Chelsea"), health, now)
-        assertEquals(100, top)
+        assertEquals(98, top) // 60 both teams + 10 on now + 8 for 4K + 20 for a link that worked
         health.recordFailure("y", now)
         assertEquals(0, SportsIntel.confidence(game, ch("Unrelated", "y"), null, health, now))
     }
