@@ -31,7 +31,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
 import com.streamplus.tv.iptv.Channel
@@ -40,7 +42,14 @@ import kotlinx.coroutines.delay
 @Composable
 fun PlayerScreen(channel: Channel, onBack: () -> Unit) {
     val context = LocalContext.current
-    val player = remember { ExoPlayer.Builder(context).build() }
+    val player = remember {
+        val dataSource = DefaultHttpDataSource.Factory()
+            .setAllowCrossProtocolRedirects(true)
+            .setUserAgent("Stream+/0.1")
+        ExoPlayer.Builder(context)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
+            .build()
+    }
     var error by remember(channel.url) { mutableStateOf<String?>(null) }
     var showTitle by remember(channel.url) { mutableStateOf(true) }
 

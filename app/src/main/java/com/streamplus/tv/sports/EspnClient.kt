@@ -146,7 +146,7 @@ class EspnClient(private val http: OkHttpClient) {
         if (raws.isEmpty()) return null
 
         val preferred = when (league.sport) {
-            "soccer" -> listOf("GP", "W", "D", "L", "GD", "P")
+            "soccer" -> listOf("GP", "W", "D", "L", "GD", "P", "PTS")
             "basketball", "baseball" -> listOf("W", "L", "PCT", "GB")
             "football" -> listOf("W", "L", "T", "PCT")
             "hockey" -> listOf("GP", "W", "L", "OTL", "PTS")

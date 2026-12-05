@@ -107,12 +107,15 @@ object XmltvParser {
         val value = raw?.trim() ?: return null
         return runCatching {
             if (value.contains(' ')) {
-                SimpleDateFormat("yyyyMMddHHmmss Z", Locale.US).parse(value)!!.time
+                zonedFormat.get()!!.parse(value)!!.time
             } else {
-                SimpleDateFormat("yyyyMMddHHmmss", Locale.US)
-                    .apply { timeZone = TimeZone.getTimeZone("UTC") }
-                    .parse(value.take(14))!!.time
+                plainFormat.get()!!.parse(value.take(14))!!.time
             }
         }.getOrNull()
+    }
+
+    private val zonedFormat = ThreadLocal.withInitial { SimpleDateFormat("yyyyMMddHHmmss Z", Locale.US) }
+    private val plainFormat = ThreadLocal.withInitial {
+        SimpleDateFormat("yyyyMMddHHmmss", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
     }
 }

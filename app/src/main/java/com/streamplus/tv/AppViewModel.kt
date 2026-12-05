@@ -75,6 +75,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     private var server: PairingServer? = null
+    private var manifests: List<AddonManifest> = emptyList()
 
     private fun startPairing() {
         viewModelScope.launch(Dispatchers.IO) {
@@ -158,8 +159,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return result.getOrNull()
     }
 
-    private var manifests: List<AddonManifest> = emptyList()
-
     fun addAddon(raw: String, onResult: (String) -> Unit) {
         viewModelScope.launch {
             val base = AddonUrls.base(raw)
@@ -240,7 +239,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     async { runCatching { espn.scoreboard(league) }.getOrDefault(emptyList()) }
                 }.awaitAll().flatten()
             }
-            val sorted = games.sortedBy { g ->
+            val sorted = games.distinctBy { it.key }.sortedBy { g ->
                 when (g.state) {
                     "in" -> 0
                     "pre" -> 1
