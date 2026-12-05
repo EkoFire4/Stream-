@@ -117,7 +117,9 @@ class MainActivity : ComponentActivity() {
                                     state = state,
                                     onPlayGame = playGame,
                                     onLoadStandings = viewModel::loadStandings,
+                                    onLoadHub = viewModel::loadHub,
                                     onOpenSettings = openSettings,
+                                    onPlay = { playing = it },
                                 )
                                 Screen.Movies -> CinemaScreen(
                                     isTv = false,

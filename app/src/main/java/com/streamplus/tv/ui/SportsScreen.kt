@@ -36,8 +36,46 @@ import com.streamplus.tv.sports.League
 import com.streamplus.tv.sports.SportsIntel
 import com.streamplus.tv.sports.StandingsGroup
 
+private enum class SportsTab(val label: String) {
+    Overview("Overview"),
+    Live("Live now"),
+    Events("All events"),
+    Competitions("Competitions"),
+    Networks("League networks"),
+}
+
 @Composable
 fun SportsScreen(
+    state: UiState,
+    onPlayGame: (Game) -> Unit,
+    onLoadStandings: (League) -> Unit,
+    onLoadHub: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onPlay: (com.streamplus.tv.iptv.Channel) -> Unit = {},
+) {
+    var tab by remember { mutableStateOf(SportsTab.Overview) }
+    LaunchedEffect(Unit) { onLoadHub() }
+    Column(Modifier.fillMaxSize()) {
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(start = 48.dp, end = 48.dp, top = 28.dp, bottom = 4.dp),
+        ) {
+            items(SportsTab.values().toList()) { t ->
+                Pill(t.label, onClick = { tab = t }, primary = t == tab)
+            }
+        }
+        when (tab) {
+            SportsTab.Overview -> SportsOverview(state, onPlayGame, onLoadStandings, onOpenSettings)
+            SportsTab.Live -> SportsLiveTab(state, onPlayGame)
+            SportsTab.Events -> SportsEventsTab(state, onPlayGame)
+            SportsTab.Competitions -> SportsCompetitionsTab(state, onPlayGame, onLoadStandings)
+            SportsTab.Networks -> SportsNetworksTab(state, onPlayGame, onPlay)
+        }
+    }
+}
+
+@Composable
+private fun SportsOverview(
     state: UiState,
     onPlayGame: (Game) -> Unit,
     onLoadStandings: (League) -> Unit,
@@ -194,7 +232,7 @@ fun SportsScreen(
 }
 
 @Composable
-private fun GamesRow(games: List<Game>, state: UiState, onPlayGame: (Game) -> Unit) {
+internal fun GamesRow(games: List<Game>, state: UiState, onPlayGame: (Game) -> Unit) {
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(18.dp),
         contentPadding = PaddingValues(vertical = 16.dp, horizontal = 4.dp),
@@ -211,7 +249,7 @@ private fun GamesRow(games: List<Game>, state: UiState, onPlayGame: (Game) -> Un
 }
 
 @Composable
-private fun StandingsTable(group: StandingsGroup, favorites: List<String>) {
+internal fun StandingsTable(group: StandingsGroup, favorites: List<String>) {
     val shape = RoundedCornerShape(20.dp)
     Column(
         modifier = Modifier
