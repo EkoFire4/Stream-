@@ -68,7 +68,7 @@ class PairingServer(
     private fun page(content: String): String = """
         <!doctype html><html><head><meta charset="utf-8">
         <meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>Stream+</title>
+        <title>Sportiva</title>
         <style>
         body{margin:0;background:#07090d;color:#f2f4f8;font-family:-apple-system,system-ui,sans-serif;padding:24px;max-width:560px;margin:auto}
         h1{font-size:28px;margin:8px 0 4px}h1 span{color:#f5c76b}

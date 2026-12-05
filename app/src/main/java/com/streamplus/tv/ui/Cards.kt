@@ -60,7 +60,7 @@ internal fun HeroGame(game: Game?, onTv: Boolean) {
                     .padding(horizontal = 48.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("Welcome to Stream+", color = Palette.TextPrimary, fontSize = 36.sp, fontWeight = FontWeight.Bold)
+                Text("Welcome to Sportiva", color = Palette.TextPrimary, fontSize = 36.sp, fontWeight = FontWeight.Bold)
                 Text("Live scores and your channels, together.", color = Palette.TextSecondary, fontSize = 18.sp)
             }
         } else {

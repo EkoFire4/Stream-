@@ -353,7 +353,7 @@ fun AddonDetailScreen(
                         if (current.skipped > 0) {
                             item(key = "streams-skipped") {
                                 Text(
-                                    "${current.skipped} more need a torrent client or an external app and can't play in Stream+.",
+                                    "${current.skipped} more need a torrent client or an external app and can't play in Sportiva.",
                                     color = Palette.TextSecondary,
                                     fontSize = 14.sp,
                                 )

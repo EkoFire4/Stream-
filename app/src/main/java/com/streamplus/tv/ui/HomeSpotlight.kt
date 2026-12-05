@@ -142,7 +142,7 @@ fun SpotlightInfo(slide: Spotlight?, onTv: Boolean, onWatch: () -> Unit, modifie
                 Text(t.overview, color = Palette.TextSecondary, fontSize = 16.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
             null -> {
-                Text("Welcome to Stream+", color = Palette.TextPrimary, fontSize = 40.sp, fontWeight = FontWeight.Bold)
+                Text("Welcome to Sportiva", color = Palette.TextPrimary, fontSize = 40.sp, fontWeight = FontWeight.Bold)
                 Text("Live scores and your channels, together.", color = Palette.TextSecondary, fontSize = 18.sp)
             }
         }

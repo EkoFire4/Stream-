@@ -48,7 +48,7 @@ fun RecordingsScreen(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Recordings", color = Palette.TextPrimary, fontSize = 30.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "In the Guide, hold OK on a programme to record it. Recordings only run while Stream+ is open on the TV, and are saved in the app's Movies folder on this device.",
+                    "In the Guide, hold OK on a programme to record it. Recordings only run while Sportiva is open on the TV, and are saved in the app's Movies folder on this device.",
                     color = Palette.TextSecondary,
                     fontSize = 15.sp,
                 )
