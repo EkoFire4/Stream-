@@ -270,7 +270,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var lastMerged: List<Channel> = emptyList()
 
     private fun presentChannels(merged: List<Channel>, settings: AppSettings, now: Long): List<Channel> {
-        val base = if (settings.hideDeadChannels) ChannelSafety.hideDead(merged, streamHealth, now) else merged
+        val alive = if (settings.hideDeadChannels) ChannelSafety.hideDead(merged, streamHealth, now) else merged
+        val base = if (settings.tidyNames) com.streamplus.tv.iptv.ChannelNames.tidy(alive) else alive
         return com.streamplus.tv.iptv.ChannelOverrides.apply(base, settings.channelOverrides)
     }
 
@@ -312,7 +313,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _state.value.epg?.manual = com.streamplus.tv.iptv.GuideMatch.parse(new.guideMap)
             recomputeMatches()
         }
-        if (new.channelOverrides != old.channelOverrides && lastMerged.isNotEmpty()) {
+        if ((new.channelOverrides != old.channelOverrides || new.tidyNames != old.tidyNames) && lastMerged.isNotEmpty()) {
             val shown = presentChannels(lastMerged, new, System.currentTimeMillis())
             _state.update { it.copy(channels = shown) }
             recomputeMatches()
