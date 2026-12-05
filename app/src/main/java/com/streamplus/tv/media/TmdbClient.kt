@@ -72,6 +72,12 @@ class TmdbClient(private val http: OkHttpClient, private val apiKey: String) {
         json.decodeFromString<ExternalIdsDto>(get(path)).imdbId?.takeIf { it.startsWith("tt") }
     }
 
+    /** The path of the best title logo (transparent artwork of the film's name), or null. */
+    suspend fun logoPath(title: Title): String? = withContext(Dispatchers.IO) {
+        val path = "${if (title.isTv) "tv" else "movie"}/${title.id}/images?include_image_language=en,null"
+        TmdbLogos.pick(get(path))
+    }
+
     suspend fun trailerKey(title: Title): String? = withContext(Dispatchers.IO) {
         val path = "${if (title.isTv) "tv" else "movie"}/${title.id}/videos"
         val videos = json.decodeFromString<VideosDto>(get(path)).results.filter { it.site == "YouTube" }
@@ -110,3 +116,36 @@ private data class VideoDto(
 
 @Serializable
 private data class ExternalIdsDto(@SerialName("imdb_id") val imdbId: String? = null)
+
+/** Picks a title logo from a TMDB images response. Pure, so it can be tested. */
+object TmdbLogos {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+    }
+
+    fun url(path: String): String = "https://image.tmdb.org/t/p/w500$path"
+
+    /** English first, then language-neutral, then by community vote. Vector files are skipped. */
+    fun pick(body: String): String? {
+        val logos = runCatching { json.decodeFromString<ImagesDto>(body).logos }.getOrDefault(emptyList())
+        return logos
+            .filter { it.filePath.isNotBlank() && !it.filePath.endsWith(".svg") }
+            .sortedWith(
+                compareByDescending<LogoDto> { it.language == "en" }
+                    .thenByDescending { it.language == null }
+                    .thenByDescending { it.voteAverage },
+            )
+            .firstOrNull()?.filePath
+    }
+}
+
+@Serializable
+private data class ImagesDto(val logos: List<LogoDto> = emptyList())
+
+@Serializable
+private data class LogoDto(
+    @SerialName("file_path") val filePath: String = "",
+    @SerialName("iso_639_1") val language: String? = null,
+    @SerialName("vote_average") val voteAverage: Double = 0.0,
+)

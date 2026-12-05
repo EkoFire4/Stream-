@@ -155,6 +155,8 @@ class MainActivity : ComponentActivity() {
                                     onDismissHistory = viewModel::dismissHistory,
                                     onOpenGuide = { screen = Screen.LiveTv },
                                     onOpenTitle = openTitle,
+                                    trailerFor = viewModel::trailerFor,
+                                    logoFor = viewModel::logoFor,
                                     onRefresh = viewModel::refreshAll,
                                     onOpenSettings = openSettings,
                                 )

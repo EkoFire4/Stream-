@@ -98,6 +98,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val http = OkHttpClient()
     private val espn = EspnClient(http)
     private val trailerCache = ConcurrentHashMap<String, String>()
+    private val logoCache = ConcurrentHashMap<String, String>()
     private val matchCache = ConcurrentHashMap<String, MatchDetail>()
     private val streamHealth = StreamHealth().also { health ->
         runCatching {
@@ -243,6 +244,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val result = runCatching { TmdbClient(http, key).trailerKey(title) }
         if (result.isSuccess) trailerCache[cacheKey] = result.getOrNull().orEmpty()
         return result.getOrNull()
+    }
+
+    /** A full address for the title's logo artwork, or null when there isn't one. */
+    suspend fun logoFor(title: Title): String? {
+        val cacheKey = "${title.isTv}-${title.id}"
+        logoCache[cacheKey]?.let { return it.ifEmpty { null } }
+        val key = _state.value.settings.tmdbKey
+        if (key.isBlank()) return null
+        val result = runCatching { TmdbClient(http, key).logoPath(title) }
+        if (result.isSuccess) logoCache[cacheKey] = result.getOrNull()?.let(com.streamplus.tv.media.TmdbLogos::url).orEmpty()
+        return result.getOrNull()?.let(com.streamplus.tv.media.TmdbLogos::url)
     }
 
     fun addAddon(raw: String, onResult: (String) -> Unit) {
