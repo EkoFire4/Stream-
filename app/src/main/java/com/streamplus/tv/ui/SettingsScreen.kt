@@ -54,6 +54,9 @@ fun SettingsScreen(
     onRenameProfile: (String, String) -> String? = { _, _ -> null },
     onDeleteProfile: (String) -> String? = { null },
     onSwitchProfile: (String) -> Unit = {},
+    onTraktConnect: () -> Unit = {},
+    onTraktSync: () -> Unit = {},
+    onTraktDisconnect: () -> Unit = {},
 ) {
     var profileName by remember { mutableStateOf("") }
     var profileMessage by remember { mutableStateOf<String?>(null) }
@@ -435,6 +438,20 @@ fun SettingsScreen(
                     Pill("Add an empty profile", onClick = { profileMessage = onAddProfile(profileName, false); if (profileMessage == null) profileName = "" })
                 }
                 profileMessage?.let { Text(it, color = Palette.Live, fontSize = 14.sp) }
+
+                SectionTitle("Trakt")
+                Text("Keeps your watched list in step with trakt.tv. Make your own app at trakt.tv/oauth/applications (redirect address urn:ietf:wg:oauth:2.0:oob), then paste its client ID and secret here. They stay on this TV and in your backup file.", color = Palette.TextSecondary, fontSize = 14.sp)
+                SettingsField("Trakt client ID", "Paste the client ID", draft.traktClientId) { draft = draft.copy(traktClientId = it) }
+                SettingsField("Trakt client secret", "Paste the client secret", draft.traktClientSecret) { draft = draft.copy(traktClientSecret = it) }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (state.settings.traktAccess.isBlank()) {
+                        Pill("Connect to Trakt", onClick = { onSave(withTeams(draft)); onTraktConnect() })
+                    } else {
+                        Pill("Sync now", onClick = onTraktSync)
+                        Pill("Disconnect", onClick = onTraktDisconnect)
+                    }
+                }
+                if (state.traktStatus.isNotBlank()) Text(state.traktStatus, color = Palette.Gold, fontSize = 15.sp)
 
                 SectionTitle("Backup and restore")
                 Text("Scan the QR code at the top of Settings with your phone. The page it opens has Download backup and Restore buttons, so your setup can move to a new TV. The file holds your playlist logins, so keep it private.", color = Palette.TextSecondary, fontSize = 14.sp)
