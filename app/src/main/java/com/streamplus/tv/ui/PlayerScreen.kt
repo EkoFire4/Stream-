@@ -41,11 +41,9 @@ import com.streamplus.tv.iptv.Channel
 import com.streamplus.tv.iptv.StalkerLink
 import kotlinx.coroutines.delay
 
-private const val STALL_LIMIT_MS = 15_000L
-
 /**
- * Plays [channel]. When it errors, or sits buffering for [STALL_LIMIT_MS], it moves
- * on to the next link in [candidates] (other links to the same channel) by itself.
+ * Plays [channel]. When it errors, or sits buffering for [stallSeconds], it moves
+ * on to the next link in [candidates] (when [autoFailover] is on) (other links to the same channel) by itself.
  * [onLinkResult] reports which links worked, so the best one is tried first next time.
  */
 @Composable
@@ -55,13 +53,22 @@ fun PlayerScreen(
     candidates: List<Channel> = listOf(channel),
     onLinkResult: (Channel, Boolean) -> Unit = { _, _ -> },
     resolve: suspend (String) -> String = { it },
+    autoFailover: Boolean = true,
+    stallSeconds: Int = 15,
+    bufferSeconds: Int = 30,
 ) {
     val context = LocalContext.current
     val player = remember {
         val dataSource = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
             .setUserAgent("Stream+/0.1")
+        val bufferMs = bufferSeconds * 1000
         ExoPlayer.Builder(context)
+            .setLoadControl(
+                androidx.media3.exoplayer.DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(bufferMs, bufferMs * 2, 2_500, 5_000)
+                    .build(),
+            )
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
             .build()
     }
@@ -75,7 +82,7 @@ fun PlayerScreen(
 
     val failOver: () -> Unit = {
         onLinkResult(current, false)
-        if (index + 1 < links.size) {
+        if (autoFailover && index + 1 < links.size) {
             notice = "Trying another link (${index + 2} of ${links.size})"
             index += 1
         } else {
@@ -122,7 +129,7 @@ fun PlayerScreen(
     }
     LaunchedEffect(buffering, current.url) {
         if (buffering) {
-            delay(STALL_LIMIT_MS)
+            delay(stallSeconds * 1000L)
             failOver()
         }
     }

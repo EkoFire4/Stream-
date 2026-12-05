@@ -53,12 +53,20 @@ fun HomeScreen(
             nowMs = System.currentTimeMillis()
         }
     }
-    LaunchedEffect(state.games.isNotEmpty()) {
-        if (state.games.isNotEmpty()) runCatching { firstCard.requestFocus() }
+    LaunchedEffect(state.games.isNotEmpty() && state.settings.showLiveRow) {
+        if (state.games.isNotEmpty() && state.settings.showLiveRow) runCatching { firstCard.requestFocus() }
     }
 
-    val spotlights = remember(state.games, state.trendingMovies, state.trendingSeries, favorites) {
-        HomeSpotlights.build(state.games, favorites, state.trendingMovies + state.trendingSeries)
+    val settings = state.settings
+    val homeGames = remember(state.games, favorites, settings.homeMyTeamsOnly) {
+        if (settings.homeMyTeamsOnly && favorites.isNotEmpty()) {
+            state.games.filter { SportsIntel.isFavorite(it, favorites) }
+        } else {
+            state.games
+        }
+    }
+    val spotlights = remember(homeGames, state.trendingMovies, state.trendingSeries, favorites) {
+        HomeSpotlights.build(homeGames, favorites, state.trendingMovies + state.trendingSeries)
     }
     var slideIndex by remember { mutableIntStateOf(0) }
     LaunchedEffect(spotlights) {
@@ -72,12 +80,12 @@ fun HomeScreen(
     val onNow = remember(state.matches) {
         state.matches.values.flatten().sortedByDescending { it.game.isLive }.take(12)
     }
-    val groups = remember(state.channels) {
+    val groups = remember(state.channels, settings.homeChannelRows) {
         state.channels
             .groupBy { it.group ?: "Channels" }
             .toList()
             .sortedByDescending { (name, _) -> name.contains("sport", ignoreCase = true) }
-            .take(3)
+            .take(settings.homeChannelRows)
     }
     val greeting = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
         in 5..11 -> "Good morning"
@@ -114,7 +122,7 @@ fun HomeScreen(
             )
         }
 
-        if (state.games.isNotEmpty()) {
+        if (settings.showLiveRow && homeGames.isNotEmpty()) {
             item(key = "games") {
                 Column {
                     Spacer(Modifier.height(20.dp))
@@ -123,8 +131,8 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(18.dp),
                         contentPadding = PaddingValues(vertical = 16.dp, horizontal = 4.dp),
                     ) {
-                        items(state.games.size, key = { state.games[it].key }) { index ->
-                            val game = state.games[index]
+                        items(homeGames.size, key = { homeGames[it].key }) { index ->
+                            val game = homeGames[index]
                             GameCard(
                                 game = game,
                                 favorite = SportsIntel.isFavorite(game, favorites),
@@ -138,7 +146,7 @@ fun HomeScreen(
             }
         }
 
-        if (onNow.isNotEmpty()) {
+        if (settings.showOnYourChannels && onNow.isNotEmpty()) {
             item(key = "onnow") {
                 Column {
                     SectionTitle("Sports on your channels")
