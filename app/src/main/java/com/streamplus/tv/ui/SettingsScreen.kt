@@ -339,7 +339,6 @@ fun SettingsScreen(
                 SectionTitle("Home screen")
                 ToggleRow("Show the Live and upcoming row", draft.showLiveRow) { draft = draft.copy(showLiveRow = it) }
                 ToggleRow("Show Sports on your channels", draft.showOnYourChannels) { draft = draft.copy(showOnYourChannels = it) }
-                ChoiceRow("Channel rows on Home", SettingsOptions.homeChannelRows, draft.homeChannelRows, { if (it == 0) "None" else "$it" }) { draft = draft.copy(homeChannelRows = it) }
 
                 SectionTitle("Sports options")
                 ToggleRow("Hide scores on cards (no spoilers)", draft.hideSpoilers) { draft = draft.copy(hideSpoilers = it) }

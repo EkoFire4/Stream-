@@ -37,4 +37,8 @@ object GuideLayout {
     /** True when the channel has at least one programme inside the window. */
     fun hasListings(programmes: List<Programme>, windowStart: Long, windowEnd: Long): Boolean =
         programmes.any { it.stop > windowStart && it.start < windowEnd }
+
+    /** Segments for a channel row, or null when it has no listings in the window. */
+    fun rowSegments(programmes: List<Programme>?, windowStart: Long, windowEnd: Long): List<GuideSegment>? =
+        if (programmes != null && hasListings(programmes, windowStart, windowEnd)) segments(programmes, windowStart, windowEnd) else null
 }

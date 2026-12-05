@@ -23,7 +23,6 @@ data class AppSettings(
     // Home screen
     val showLiveRow: Boolean = true,
     val showOnYourChannels: Boolean = true,
-    val homeChannelRows: Int = 3,
     // Sports
     val hideSpoilers: Boolean = false,
     val homeMyTeamsOnly: Boolean = false,
@@ -40,7 +39,6 @@ data class AppSettings(
 object SettingsOptions {
     val stallSeconds = listOf(8, 15, 30)
     val bufferSeconds = listOf(15, 30, 60)
-    val homeChannelRows = listOf(0, 1, 2, 3, 4, 6)
     val refreshHours = listOf(0, 6, 12, 24)
     val audioLanguages = listOf("", "en", "es", "fr", "de", "it", "pt")
     val subtitleLanguages = listOf("", "off", "en", "es", "fr", "de", "it", "pt")
@@ -88,7 +86,6 @@ class SettingsStore(context: Context) {
             bufferSeconds = SettingsOptions.snap(prefs.getInt("buffer_seconds", defaults.bufferSeconds), SettingsOptions.bufferSeconds),
             showLiveRow = prefs.getBoolean("show_live_row", defaults.showLiveRow),
             showOnYourChannels = prefs.getBoolean("show_on_channels", defaults.showOnYourChannels),
-            homeChannelRows = SettingsOptions.snap(prefs.getInt("home_channel_rows", defaults.homeChannelRows), SettingsOptions.homeChannelRows),
             hideSpoilers = prefs.getBoolean("hide_spoilers", defaults.hideSpoilers),
             homeMyTeamsOnly = prefs.getBoolean("home_my_teams", defaults.homeMyTeamsOnly),
             refreshHours = SettingsOptions.snap(prefs.getInt("refresh_hours", defaults.refreshHours), SettingsOptions.refreshHours),
@@ -119,7 +116,6 @@ class SettingsStore(context: Context) {
             .putInt("buffer_seconds", settings.bufferSeconds)
             .putBoolean("show_live_row", settings.showLiveRow)
             .putBoolean("show_on_channels", settings.showOnYourChannels)
-            .putInt("home_channel_rows", settings.homeChannelRows)
             .putBoolean("hide_spoilers", settings.hideSpoilers)
             .putBoolean("home_my_teams", settings.homeMyTeamsOnly)
             .putInt("refresh_hours", settings.refreshHours)
