@@ -34,6 +34,7 @@ data class AppSettings(
     val kickoffAlerts: Boolean = true,
     val alertLeadMinutes: Int = 10,
     val spotlightTrailers: Boolean = true,
+    val trailerSound: Boolean = true,
     val reduceMotion: Boolean = false,
     // Playlists
     val refreshHours: Int = 0,
@@ -119,6 +120,7 @@ class SettingsStore(context: Context) {
             kickoffAlerts = prefs.getBoolean("kickoff_alerts", defaults.kickoffAlerts),
             alertLeadMinutes = SettingsOptions.snap(prefs.getInt("alert_lead", defaults.alertLeadMinutes), SettingsOptions.alertLeadMinutes),
             spotlightTrailers = prefs.getBoolean("spotlight_trailers", defaults.spotlightTrailers),
+            trailerSound = prefs.getBoolean("trailer_sound", defaults.trailerSound),
             reduceMotion = prefs.getBoolean("reduce_motion", defaults.reduceMotion),
             refreshHours = SettingsOptions.snap(prefs.getInt("refresh_hours", defaults.refreshHours), SettingsOptions.refreshHours),
             hideDeadChannels = prefs.getBoolean("hide_dead", defaults.hideDeadChannels),
@@ -167,6 +169,7 @@ class SettingsStore(context: Context) {
             .putBoolean("kickoff_alerts", settings.kickoffAlerts)
             .putInt("alert_lead", settings.alertLeadMinutes)
             .putBoolean("spotlight_trailers", settings.spotlightTrailers)
+            .putBoolean("trailer_sound", settings.trailerSound)
             .putBoolean("reduce_motion", settings.reduceMotion)
             .putInt("refresh_hours", settings.refreshHours)
             .putBoolean("hide_dead", settings.hideDeadChannels)

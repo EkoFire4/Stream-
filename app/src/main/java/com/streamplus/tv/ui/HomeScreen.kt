@@ -128,6 +128,7 @@ fun HomeScreen(
         slide = slide,
         trailerKey = activeTrailer,
         reduceMotion = reduceMotion,
+        trailerSound = settings.trailerSound,
         onTrailerFailed = { trailerKey?.let { bad -> badVideos = badVideos + bad; onTrailerNote("YouTube would not play $bad in the app, trying the next one") } },
     )
     LazyColumn(
