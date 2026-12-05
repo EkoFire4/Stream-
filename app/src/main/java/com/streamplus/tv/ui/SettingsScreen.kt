@@ -96,19 +96,22 @@ fun SettingsScreen(
                 SectionTitle("My sports")
                 SettingsField("My teams", "Arsenal, Lakers, Chiefs", teams) { teams = it }
                 Text("Leagues to follow", color = Palette.TextSecondary, fontSize = 14.sp)
-                League.values().toList().chunked(4).forEach { rowLeagues ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        rowLeagues.forEach { league ->
-                            val on = league.name in draft.leagues
-                            Pill(
-                                label = league.label,
-                                primary = on,
-                                onClick = {
-                                    draft = draft.copy(
-                                        leagues = if (on) draft.leagues - league.name else draft.leagues + league.name,
-                                    )
-                                },
-                            )
+                League.values().groupBy { it.group }.forEach { (group, inGroup) ->
+                    Text(group, color = Palette.Gold, fontSize = 14.sp)
+                    inGroup.chunked(4).forEach { rowLeagues ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            rowLeagues.forEach { league ->
+                                val on = league.name in draft.leagues
+                                Pill(
+                                    label = league.label,
+                                    primary = on,
+                                    onClick = {
+                                        draft = draft.copy(
+                                            leagues = if (on) draft.leagues - league.name else draft.leagues + league.name,
+                                        )
+                                    },
+                                )
+                            }
                         }
                     }
                 }

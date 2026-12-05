@@ -126,7 +126,7 @@ fun SpotlightInfo(slide: Spotlight?, onTv: Boolean, onWatch: () -> Unit, modifie
                     LiveBadge()
                     Text(g.league.label.uppercase(), color = Palette.TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                 }
-                Text("${g.away} v ${g.home}", color = Palette.TextPrimary, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(g.title, color = Palette.TextPrimary, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text("${g.awayScore ?: "0"}  -  ${g.homeScore ?: "0"}   ${g.detail}", color = Palette.TextSecondary, fontSize = 18.sp)
                 if (onTv) Pill("Watch live", onClick = onWatch, primary = true)
             }

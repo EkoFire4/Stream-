@@ -164,7 +164,7 @@ private fun SportsOverview(
                                         fontSize = 14.sp,
                                     )
                                     Text(
-                                        "${games.first().away} v ${games.first().home}",
+                                        games.first().title,
                                         color = Palette.TextSecondary,
                                         fontSize = 13.sp,
                                         maxLines = 1,
