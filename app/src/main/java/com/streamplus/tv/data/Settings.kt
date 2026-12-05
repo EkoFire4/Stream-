@@ -47,6 +47,10 @@ data class AppSettings(
     val lockedChannels: List<String> = emptyList(),
     val channelOverrides: List<String> = emptyList(),
     val tidyNames: Boolean = true,
+    val audioOutput: String = "auto",
+    val frameMatch: String = "movies",
+    val subtitleSize: String = "normal",
+    val subtitleStyle: String = "classic",
     val cardSize: String = "standard",
     val cardShape: String = "rounded",
     val cardTitles: Boolean = true,
@@ -133,6 +137,10 @@ class SettingsStore(context: Context) {
             lockedChannels = prefs.getString("locked_channels", "").orEmpty().lines().filter { it.isNotBlank() },
             channelOverrides = prefs.getString("channel_overrides", "").orEmpty().lines().filter { it.isNotBlank() },
             tidyNames = prefs.getBoolean("tidy_names", defaults.tidyNames),
+            audioOutput = prefs.getString("audio_output", defaults.audioOutput).orEmpty(),
+            frameMatch = prefs.getString("frame_match", defaults.frameMatch).orEmpty(),
+            subtitleSize = prefs.getString("subtitle_size", defaults.subtitleSize).orEmpty(),
+            subtitleStyle = prefs.getString("subtitle_style", defaults.subtitleStyle).orEmpty(),
             cardSize = prefs.getString("card_size", defaults.cardSize).orEmpty().ifBlank { defaults.cardSize },
             cardShape = prefs.getString("card_shape", defaults.cardShape).orEmpty().ifBlank { defaults.cardShape },
             cardTitles = prefs.getBoolean("card_titles", defaults.cardTitles),
@@ -183,6 +191,10 @@ class SettingsStore(context: Context) {
             .putString("locked_channels", settings.lockedChannels.joinToString("\n"))
             .putString("channel_overrides", settings.channelOverrides.joinToString("\n"))
             .putBoolean("tidy_names", settings.tidyNames)
+            .putString("audio_output", settings.audioOutput)
+            .putString("frame_match", settings.frameMatch)
+            .putString("subtitle_size", settings.subtitleSize)
+            .putString("subtitle_style", settings.subtitleStyle)
             .putString("card_size", settings.cardSize)
             .putString("card_shape", settings.cardShape)
             .putBoolean("card_titles", settings.cardTitles)
