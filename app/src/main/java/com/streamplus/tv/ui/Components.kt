@@ -8,7 +8,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.focusable
@@ -43,8 +44,10 @@ import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 fun FocusCard(
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(16.dp),
     container: Color = Palette.Surface,
@@ -73,7 +76,7 @@ fun FocusCard(
                 focused = it.isFocused
                 if (it.isFocused) onFocus?.invoke()
             }
-            .clickable(onClick = onClick),
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         content = content,
     )
 }

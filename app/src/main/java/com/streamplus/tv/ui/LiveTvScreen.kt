@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.streamplus.tv.UiState
 import com.streamplus.tv.iptv.Channel
+import com.streamplus.tv.iptv.Playlists
 import kotlinx.coroutines.delay
 
 @Composable
@@ -29,6 +30,7 @@ fun LiveTvScreen(
     state: UiState,
     onPlay: (Channel) -> Unit,
     onOpenSettings: () -> Unit,
+    onToggleFavorite: (Channel) -> Unit = {},
 ) {
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -40,6 +42,10 @@ fun LiveTvScreen(
 
     val onNow = remember(state.matches) {
         state.matches.values.flatten().sortedByDescending { it.game.isLive }.take(16)
+    }
+    val favouriteKeys = state.settings.favoriteChannels
+    val favourites = remember(state.channels, favouriteKeys) {
+        Playlists.favourites(state.channels, favouriteKeys)
     }
     val groups = remember(state.channels) {
         state.channels
@@ -60,7 +66,7 @@ fun LiveTvScreen(
                     state.channels.isEmpty() -> "No channels yet"
                     state.epg != null -> "${state.channels.size} channels, with guide"
                     else -> "${state.channels.size} channels"
-                }
+                } + if (state.channels.isNotEmpty()) ". Hold OK on a channel to add or remove a favourite." else ""
                 Text(subtitle, color = Palette.TextSecondary, fontSize = 15.sp)
                 Spacer(Modifier.height(12.dp))
             }
@@ -79,6 +85,29 @@ fun LiveTvScreen(
                         contentPadding = PaddingValues(vertical = 16.dp, horizontal = 4.dp),
                     ) {
                         items(onNow) { match -> MatchTile(match, onClick = { onPlay(match.channel) }) }
+                    }
+                }
+            }
+        }
+
+        if (favourites.isNotEmpty()) {
+            item(key = "favourites") {
+                Column {
+                    SectionTitle("Favourites")
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(18.dp),
+                        contentPadding = PaddingValues(vertical = 16.dp, horizontal = 4.dp),
+                    ) {
+                        items(favourites) { channel ->
+                            ChannelTile(
+                                channel = channel,
+                                now = state.epg?.nowNext(channel, nowMs)?.first,
+                                nowMs = nowMs,
+                                onClick = { onPlay(channel) },
+                                favorite = true,
+                                onLongClick = { onToggleFavorite(channel) },
+                            )
+                        }
                     }
                 }
             }
@@ -106,6 +135,8 @@ fun LiveTvScreen(
                                 now = state.epg?.nowNext(channel, nowMs)?.first,
                                 nowMs = nowMs,
                                 onClick = { onPlay(channel) },
+                                favorite = channel.url in favouriteKeys,
+                                onLongClick = { onToggleFavorite(channel) },
                             )
                         }
                     }
