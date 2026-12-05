@@ -96,8 +96,10 @@ class EspnClient(private val http: OkHttpClient) {
             response.body?.string() ?: error("ESPN returned an empty response")
         }
 
-    suspend fun scoreboard(league: League): List<Game> = withContext(Dispatchers.IO) {
-        val body = get("https://site.api.espn.com/apis/site/v2/sports/${league.sport}/${league.slug}/scoreboard")
+    /** [days] above 1 asks for that many days starting today (ESPN's `dates` range). */
+    suspend fun scoreboard(league: League, days: Int = 1): List<Game> = withContext(Dispatchers.IO) {
+        val range = if (days > 1) "?dates=${dateRange(days)}" else ""
+        val body = get("https://site.api.espn.com/apis/site/v2/sports/${league.sport}/${league.slug}/scoreboard$range")
         json.decodeFromString<ScoreboardDto>(body).events.mapNotNull { it.toGame(league) }
     }
 
@@ -190,6 +192,12 @@ class EspnClient(private val http: OkHttpClient) {
             awayColor = parseHexColor(away.team.color),
         )
     }
+}
+
+private fun dateRange(days: Int): String {
+    val fmt = SimpleDateFormat("yyyyMMdd", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+    val start = System.currentTimeMillis()
+    return "${fmt.format(start)}-${fmt.format(start + (days - 1) * 86_400_000L)}"
 }
 
 private fun parseHexColor(hex: String?): Long? =

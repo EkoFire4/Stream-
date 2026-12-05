@@ -51,6 +51,8 @@ data class UiState(
     val settings: AppSettings = AppSettings(),
     val channels: List<Channel> = emptyList(),
     val games: List<Game> = emptyList(),
+    val hubGames: List<Game> = emptyList(),
+    val hubLoading: Boolean = false,
     val epg: EpgIndex? = null,
     val matches: Map<String, List<Match>> = emptyMap(),
     val standings: Map<League, List<StandingsGroup>> = emptyMap(),
@@ -137,6 +139,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (new.epgUrl != old.epgUrl) loadEpg()
         if (new.tmdbKey != old.tmdbKey) loadCinema()
         if (new.addons != old.addons) loadAddons()
+    }
+
+    private var hubLoadedAt = 0L
+
+    /** Loads the next week of fixtures for every competition, for the Sports hub. */
+    fun loadHub(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (_state.value.hubLoading || (!force && now - hubLoadedAt < 2 * 60_000L)) return
+        hubLoadedAt = now
+        viewModelScope.launch {
+            _state.update { it.copy(hubLoading = true) }
+            val games = coroutineScope {
+                League.values().map { league ->
+                    async { runCatching { espn.scoreboard(league, days = 7) }.getOrDefault(emptyList()) }
+                }.awaitAll().flatten()
+            }
+            _state.update { it.copy(hubGames = games.distinctBy { g -> g.key }, hubLoading = false) }
+            recomputeMatches()
+        }
     }
 
     fun loadStandings(league: League) {
@@ -398,7 +419,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     .groupBy({ it.first }, { it.second })
             }
             val now = System.currentTimeMillis()
-            val matches = s.games
+            val matches = (s.games + s.hubGames).distinctBy { it.key }
                 .filter { it.state != "post" }
                 .associate { it.key to SportsIntel.matchGame(it, s.channels, epg, byEpg, now) }
                 .filterValues { it.isNotEmpty() }

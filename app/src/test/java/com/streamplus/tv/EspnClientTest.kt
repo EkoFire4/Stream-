@@ -197,4 +197,12 @@ class EspnClientTest {
 
         assertEquals(0, runBlocking { EspnClient(http.client).standings(League.MLS) }.size)
     }
+
+    @Test
+    fun scoreboardCanAskForADateRange() {
+        val http = FakeHttp.ok("""{"events":[]}""")
+        runBlocking { EspnClient(http.client).scoreboard(League.NBA, days = 7) }
+        val dates = http.requests[0].url.queryParameter("dates")
+        org.junit.Assert.assertTrue(Regex("\\d{8}-\\d{8}").matches(dates.orEmpty()))
+    }
 }
