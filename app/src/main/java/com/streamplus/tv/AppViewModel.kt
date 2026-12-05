@@ -252,7 +252,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val allFailed = results.isNotEmpty() && results.all { it.isFailure }
             _state.update {
                 it.copy(
-                    hubGames = games.distinctBy { g -> g.key },
+                    hubGames = if (allFailed) it.hubGames else games.distinctBy { g -> g.key },
                     hubLoading = false,
                     scoresError = if (allFailed) {
                         "Couldn't load scores (${results.firstNotNullOfOrNull { r -> r.exceptionOrNull() }?.message ?: "no connection"})."
@@ -476,12 +476,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } else {
                 null
             }
-            _state.update { it.copy(games = sorted, scoresError = error) }
+            _state.update { it.copy(games = if (allFailed) it.games else sorted, scoresError = error) }
             recomputeMatches()
             syncAlerts()
             if (allFailed && retry) {
                 delay(5_000)
                 loadGames(retry = false)
+                if (_state.value.scoresError != null) {
+                    // A VPN can take a while to settle; try once more before giving up.
+                    delay(20_000)
+                    if (_state.value.scoresError != null) loadGames(retry = false)
+                }
             }
         }
     }
