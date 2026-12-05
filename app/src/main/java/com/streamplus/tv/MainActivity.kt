@@ -204,6 +204,24 @@ class MainActivity : ComponentActivity() {
                             val current = if (channel.live && info != null) state.epg?.nowNext(channel, now)?.first else null
                             val links = if (current != null && info != null) com.streamplus.tv.iptv.Xtream.catchupUrls(info, current, now, allowAiring = true) else emptyList()
                             val tools = if (!channel.live) emptyList<Pair<String, () -> Unit>>() else buildList<Pair<String, () -> Unit>> {
+                                val isFavourite = channel.url in settingsNow.favoriteChannels
+                                add((if (isFavourite) "Remove from favourites" else "Add to favourites") to {
+                                    viewModel.toggleFavorite(channel)
+                                    Toast.makeText(this@MainActivity, if (isFavourite) "Removed from favourites" else "Added to favourites", Toast.LENGTH_SHORT).show()
+                                })
+                                val airing = state.epg?.nowNext(channel, now)?.first
+                                add((if (airing != null) "Record: ${airing.title}" else "Record the next hour") to {
+                                    if (airing != null) viewModel.scheduleRecording(channel, airing.title, airing.start, airing.stop)
+                                    else viewModel.scheduleRecording(channel, channel.name, now, now + 3_600_000L)
+                                })
+                                val inMulti = multiChannels.any { it.url == channel.url }
+                                add((if (inMulti) "Remove from multiview" else "Add to multiview") to {
+                                    multiChannels = if (inMulti) multiChannels.filterNot { it.url == channel.url } else (multiChannels + channel).distinctBy { it.url }
+                                    Toast.makeText(this@MainActivity, if (inMulti) "Removed from multiview" else "Added to multiview (${multiChannels.size})", Toast.LENGTH_SHORT).show()
+                                })
+                                if (multiChannels.size >= 2) {
+                                    add("Open multiview (${multiChannels.size})" to { playing = null; playingAlternates = emptyList(); showMulti = true })
+                                }
                                 add("Rename channel" to { renaming = channel })
                                 add("Hide this channel" to { viewModel.hideChannel(channel); playing = null; playingAlternates = emptyList() })
                                 if (settingsNow.parentalPinHash.isNotEmpty()) {
@@ -248,6 +266,7 @@ class MainActivity : ComponentActivity() {
                         autoRestart = state.settings.autoRestart,
                         stallSeconds = state.settings.stallSeconds,
                         pip = inPip,
+                        guide = { at -> state.epg?.nowNext(channel, at) ?: (null to null) },
                         backgroundAudio = state.settings.backgroundAudio,
                         audioOutput = state.settings.audioOutput,
                         frameMatch = state.settings.frameMatch,
