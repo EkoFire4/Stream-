@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -159,6 +160,8 @@ fun AddonDetailScreen(
     var expandedSources by remember(item) { mutableStateOf(emptySet<String>()) }
     var loading by remember(item) { mutableStateOf(false) }
     val backFocus = remember { FocusRequester() }
+    val context = LocalContext.current
+    val caps = remember { com.streamplus.tv.addons.DeviceCapsDetector.detect(context) }
 
     LaunchedEffect(item) {
         runCatching { backFocus.requestFocus() }
@@ -328,9 +331,45 @@ fun AddonDetailScreen(
                                 Text("No playable streams found.", color = Palette.TextSecondary, fontSize = 16.sp)
                             }
                         }
-                        val groups = StreamGroups.build(current.streams.filter { it.url != null })
+                        val groups = StreamGroups.build(current.streams.filter { it.url != null }) { list ->
+                            com.streamplus.tv.addons.SourceResolver.rank(list, caps)
+                        }
                         // Streams that fail fall through to the others in the order they are shown here.
                         val playable = groups.flatMap { it.streams }
+                        fun playStream(stream: com.streamplus.tv.addons.AddonStream) {
+                                        val url = stream.url ?: return
+                                        val label = chosen?.let { "${item.name}  S${it.season} E${it.number}" } ?: item.name
+                                        fun asChannel(u: String) = Channel(
+                                            id = u,
+                                            name = label,
+                                            url = u,
+                                            group = "Addon",
+                                            logo = item.poster,
+                                            live = false,
+                                        )
+                                        val episode = chosen
+                                        onPlay(
+                                            asChannel(url),
+                                            com.streamplus.tv.addons.SourceResolver.rank(playable, caps).mapNotNull { it.url }.filter { it != url }.map(::asChannel),
+                                            PlayExtras(
+                                                upNext = if (episode != null) {
+                                                    UpNexts.upNextFor(item, episodes.orEmpty(), episode, stream.source, loadStreams)
+                                                } else {
+                                                    null
+                                                },
+                                                episode = episode != null,
+                                            ),
+                                        )
+                        }
+                        com.streamplus.tv.addons.SourceResolver.rank(playable, caps).firstOrNull()?.let { best ->
+                            item(key = "best-match") {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Pill("Play best match", onClick = { playStream(best) })
+                                    val badges = com.streamplus.tv.addons.SourceResolver.parse(best.detail.ifBlank { best.label }).badges()
+                                    if (badges.isNotEmpty()) Text("Picked for this TV: $badges", color = Palette.TextSecondary, fontSize = 13.sp)
+                                }
+                            }
+                        }
                         groups.forEach { group ->
                             val open = group.source in expandedSources
                             val shown = if (open) group.streams else group.streams.take(STREAMS_PER_SOURCE)
@@ -348,41 +387,20 @@ fun AddonDetailScreen(
                             items(shown.size, key = { "stream-${group.source}-$it" }) { index ->
                                 val stream = shown[index]
                                 FocusCard(
-                                    onClick = {
-                                        val url = stream.url ?: return@FocusCard
-                                        val label = chosen?.let { "${item.name}  S${it.season} E${it.number}" } ?: item.name
-                                        fun asChannel(u: String) = Channel(
-                                            id = u,
-                                            name = label,
-                                            url = u,
-                                            group = "Addon",
-                                            logo = item.poster,
-                                            live = false,
-                                        )
-                                        val episode = chosen
-                                        onPlay(
-                                            asChannel(url),
-                                            playable.mapNotNull { it.url }.filter { it != url }.map(::asChannel),
-                                            PlayExtras(
-                                                upNext = if (episode != null) {
-                                                    UpNexts.upNextFor(item, episodes.orEmpty(), episode, stream.source, loadStreams)
-                                                } else {
-                                                    null
-                                                },
-                                                episode = episode != null,
-                                            ),
-                                        )
-                                    },
+                                    onClick = { playStream(stream) },
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    Text(
-                                        stream.detail.ifBlank { stream.label },
-                                        color = Palette.TextPrimary,
-                                        fontSize = 15.sp,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-                                    )
+                                    Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
+                                        val badges = com.streamplus.tv.addons.SourceResolver.parse(stream.detail.ifBlank { stream.label }).badges()
+                                        if (badges.isNotEmpty()) Text(badges, color = Palette.Gold, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            stream.detail.ifBlank { stream.label },
+                                            color = Palette.TextPrimary,
+                                            fontSize = 15.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
                             if (!open && group.streams.size > STREAMS_PER_SOURCE) {
