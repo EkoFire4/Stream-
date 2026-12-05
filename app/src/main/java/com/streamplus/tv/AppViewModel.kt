@@ -94,6 +94,8 @@ data class UiState(
     val addonRows: List<AddonRow> = emptyList(),
     val addonsLoading: Boolean = false,
     val addonStatus: String? = null,
+    val library: List<com.streamplus.tv.library.LibraryItem> = emptyList(),
+    val watched: Set<String> = emptySet(),
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
