@@ -47,4 +47,15 @@ class StreamProbeTest {
         assertTrue(lines.getValue("TMDB").contains("no key"))
         assertTrue(lines.getValue("Last trailer").contains("Nothing tried"))
     }
+
+    @Test
+    fun deadLinksMoveBehindTheRestWithoutReshufflingTheOthers() {
+        fun ch(n: String) = com.streamplus.tv.iptv.Channel(n, n, "http://x/$n", null, null)
+        val a = ch("a"); val b = ch("b"); val c = ch("c"); val d = ch("d")
+        fun res(c: com.streamplus.tv.iptv.Channel, ok: Boolean) = ProbeResult(c.url, ok, 10, if (ok) "OK" else "no")
+        assertEquals(listOf(b, c, d, a), StreamProbe.reorder(listOf(a, b, c, d), listOf(res(a, false), res(b, true))))
+        assertEquals(listOf(a, b), StreamProbe.reorder(listOf(a, b), listOf(res(a, true), res(b, true))))
+        assertEquals(listOf(a, b), StreamProbe.reorder(listOf(a, b), listOf(res(a, false), res(b, false))))
+        assertEquals(listOf(a, b), StreamProbe.reorder(listOf(a, b), emptyList()))
+    }
 }

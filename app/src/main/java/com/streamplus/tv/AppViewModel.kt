@@ -926,6 +926,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return streamHealth.order(options, System.currentTimeMillis())
     }
 
+    /** True when playing [options] should start with a quick check of the first two links. */
+    fun shouldProbe(options: List<Channel>): Boolean =
+        _state.value.settings.probeFirst && probeTargets(options).size >= 2
+
+    private fun probeTargets(options: List<Channel>) =
+        options.filter { it.url.startsWith("http") && !StalkerLink.isStalker(it.url) }.take(2)
+
+    /**
+     * Checks the first two links in parallel for up to a few seconds and puts a dead one behind the rest,
+     * so playback starts on a link that answers instead of failing over after a wait. Two checks at most,
+     * because some providers allow only one or two connections per account.
+     */
+    suspend fun probeOrder(options: List<Channel>): List<Channel> {
+        val targets = probeTargets(options)
+        if (!_state.value.settings.probeFirst || targets.size < 2) return options
+        val results = kotlinx.coroutines.withTimeoutOrNull(3_000) {
+            com.streamplus.tv.iptv.StreamProbe.probeAll(http, targets.map { it.url }, 2_500)
+        } ?: return options
+        return com.streamplus.tv.iptv.StreamProbe.reorder(options, results)
+    }
+
     fun reportLink(channel: Channel, worked: Boolean) {
         val now = System.currentTimeMillis()
         if (worked) streamHealth.recordSuccess(channel.url, now) else streamHealth.recordFailure(channel.url, now)
