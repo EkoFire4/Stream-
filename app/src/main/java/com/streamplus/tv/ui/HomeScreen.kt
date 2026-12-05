@@ -4,6 +4,8 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -44,6 +46,7 @@ fun HomeScreen(
     onPlayGame: (Game) -> Unit,
     onRefresh: () -> Unit,
     onOpenSettings: () -> Unit,
+    onDismissHistory: (String) -> Unit = {},
 ) {
     val favorites = state.settings.favoriteTeams
     val firstCard = remember { FocusRequester() }
@@ -129,6 +132,30 @@ fun HomeScreen(
             }
         }
 
+        if (state.history.isNotEmpty()) {
+            item(key = "continue") {
+                Column {
+                    Spacer(Modifier.height(12.dp))
+                    SectionTitle("Continue watching")
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(18.dp),
+                        contentPadding = PaddingValues(vertical = 16.dp, horizontal = 4.dp),
+                    ) {
+                        items(state.history, key = { it.url }) { entry ->
+                            ContinueTile(
+                                entry = entry,
+                                onClick = {
+                                    onPlay(Channel(id = entry.url, name = entry.name, url = entry.url, group = "Addon", logo = entry.logo, live = false))
+                                },
+                                onLongClick = { onDismissHistory(entry.url) },
+                            )
+                        }
+                    }
+                    Text("Hold OK on an item to remove it.", color = Palette.TextSecondary, fontSize = 12.sp)
+                }
+            }
+        }
+
         if (settings.showLiveRow && homeGames.isNotEmpty()) {
             item(key = "games") {
                 Column {
@@ -197,5 +224,18 @@ fun HomeScreen(
             }
         }
     }
+    }
+}
+
+@Composable
+private fun ContinueTile(entry: com.streamplus.tv.history.HistoryEntry, onClick: () -> Unit, onLongClick: () -> Unit) {
+    FocusCard(onClick = onClick, onLongClick = onLongClick, modifier = Modifier.width(240.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(entry.name, color = Palette.TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Box(Modifier.fillMaxWidth().height(4.dp).background(Palette.Border)) {
+                Box(Modifier.fillMaxWidth(entry.fraction).height(4.dp).background(Palette.Gold))
+            }
+            Text("${(entry.fraction * 100).toInt()}% watched", color = Palette.TextSecondary, fontSize = 13.sp)
+        }
     }
 }

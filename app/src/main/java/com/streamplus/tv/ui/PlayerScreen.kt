@@ -56,6 +56,10 @@ fun PlayerScreen(
     autoFailover: Boolean = true,
     stallSeconds: Int = 15,
     bufferSeconds: Int = 30,
+    startPositionMs: Long = 0L,
+    onProgress: (positionMs: Long, durationMs: Long) -> Unit = { _, _ -> },
+    audioLanguage: String = "",
+    subtitleLanguage: String = "",
 ) {
     val context = LocalContext.current
     val player = remember {
@@ -71,6 +75,16 @@ fun PlayerScreen(
             )
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
             .build()
+            .also { exo ->
+                exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().apply {
+                    if (audioLanguage.isNotBlank()) setPreferredAudioLanguage(audioLanguage)
+                    when (subtitleLanguage) {
+                        "" -> Unit
+                        "off" -> setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true)
+                        else -> setPreferredTextLanguage(subtitleLanguage)
+                    }
+                }.build()
+            }
     }
     val links = remember(channel.url) { candidates.ifEmpty { listOf(channel) } }
     var index by remember(channel.url) { mutableIntStateOf(0) }
@@ -116,7 +130,7 @@ fun PlayerScreen(
             }
         }
         player.addListener(listener)
-        player.setMediaItem(MediaItem.fromUri(playUrl))
+        player.setMediaItem(MediaItem.fromUri(playUrl), if (!channel.live && index == 0) startPositionMs else 0L)
         player.prepare()
         player.playWhenReady = true
         onDispose {
@@ -124,8 +138,21 @@ fun PlayerScreen(
             player.stop()
         }
     }
+    val report: () -> Unit = {
+        val duration = player.duration
+        if (!channel.live && duration > 0) onProgress(player.currentPosition, duration)
+    }
+    LaunchedEffect(channel.url) {
+        while (true) {
+            delay(10_000)
+            report()
+        }
+    }
     DisposableEffect(Unit) {
-        onDispose { player.release() }
+        onDispose {
+            report()
+            player.release()
+        }
     }
     LaunchedEffect(buffering, current.url) {
         if (buffering) {

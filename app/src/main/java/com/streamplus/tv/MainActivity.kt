@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 val state by viewModel.state.collectAsStateWithLifecycle()
                 var playing by remember { mutableStateOf<Channel?>(null) }
+                var playingAlternates by remember { mutableStateOf<List<Channel>>(emptyList()) }
                 var detail by remember { mutableStateOf<AddonItem?>(null) }
                 var screen by rememberSaveable { mutableStateOf(Screen.Home) }
                 var matchGame by remember { mutableStateOf<Game?>(null) }
@@ -81,23 +82,30 @@ class MainActivity : ComponentActivity() {
                 if (!splashDone) {
                     SplashScreen(onFinished = { splashDone = true })
                 } else if (channel != null) {
-                    val candidates = remember(channel.url) { viewModel.candidatesFor(channel) }
+                    val candidates = remember(channel.url) {
+                        if (playingAlternates.isNotEmpty()) listOf(channel) + playingAlternates else viewModel.candidatesFor(channel)
+                    }
                     PlayerScreen(
                         channel = channel,
-                        onBack = { playing = null },
+                        onBack = { playing = null; playingAlternates = emptyList() },
                         candidates = candidates,
                         onLinkResult = viewModel::reportLink,
                         resolve = viewModel::resolveStream,
                         autoFailover = state.settings.autoFailover,
                         stallSeconds = state.settings.stallSeconds,
                         bufferSeconds = state.settings.bufferSeconds,
+                        startPositionMs = remember(channel.url) { viewModel.resumePosition(channel.url) },
+                        onProgress = { pos, dur -> viewModel.saveProgress(channel, pos, dur) },
+                        audioLanguage = state.settings.audioLanguage,
+                        subtitleLanguage = state.settings.subtitleLanguage,
                     )
                 } else if (item != null) {
                     AddonDetailScreen(
                         item = item,
                         loadEpisodes = viewModel::episodesFor,
                         loadStreams = viewModel::streamsFor,
-                        onPlay = { playing = it },
+                        loadRatings = viewModel::ratingsFor,
+                        onPlay = { chosen, alternates -> playingAlternates = alternates; playing = chosen },
                         onBack = { detail = null },
                     )
                 } else {
@@ -132,8 +140,9 @@ class MainActivity : ComponentActivity() {
                             when (screen) {
                                 Screen.Home -> HomeScreen(
                                     state = state,
-                                    onPlay = { playing = it },
+                                    onPlay = { playingAlternates = emptyList(); playing = it },
                                     onPlayGame = playGame,
+                                    onDismissHistory = viewModel::dismissHistory,
                                     onRefresh = viewModel::refreshAll,
                                     onOpenSettings = openSettings,
                                 )

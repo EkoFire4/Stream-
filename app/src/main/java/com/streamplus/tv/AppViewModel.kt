@@ -4,6 +4,9 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.streamplus.tv.addons.AddonItem
+import com.streamplus.tv.addons.MdbList
+import com.streamplus.tv.history.HistoryEntry
+import com.streamplus.tv.history.WatchHistory
 import com.streamplus.tv.addons.AddonManifest
 import com.streamplus.tv.addons.AddonRow
 import com.streamplus.tv.addons.AddonUrls
@@ -83,6 +86,7 @@ data class UiState(
     val message: String? = null,
     val cinemaMessage: String? = null,
     val pairUrl: String? = null,
+    val history: List<HistoryEntry> = emptyList(),
     val pairMessage: String? = null,
     val addonRows: List<AddonRow> = emptyList(),
     val addonsLoading: Boolean = false,
@@ -106,7 +110,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val recordingJobs = ConcurrentHashMap<String, Job>()
     private val appContext = app
 
-    private val _state = MutableStateFlow(UiState(settings = store.load()))
+    private val _state = MutableStateFlow(
+        UiState(
+            settings = store.load(),
+            history = WatchHistory.decode(app.getSharedPreferences(HISTORY_PREFS, 0).getString(HISTORY_KEY, "").orEmpty()),
+        ),
+    )
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     private var server: PairingServer? = null
@@ -312,6 +321,38 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /** Optional scores from MDBList; empty without a key or when the lookup fails. */
+    suspend fun ratingsFor(item: AddonItem): String {
+        val key = _state.value.settings.mdblistKey
+        if (key.isBlank()) return ""
+        return runCatching {
+            withContext(Dispatchers.IO) { MdbList.summary(MdbList.fetch(http, key, item.id)) }
+        }.getOrDefault("")
+    }
+
+    /** Remembers how far a film or episode got, for Continue watching. */
+    fun saveProgress(channel: Channel, positionMs: Long, durationMs: Long) {
+        if (channel.live) return
+        val entry = HistoryEntry(channel.url, channel.name, channel.logo, positionMs, durationMs, System.currentTimeMillis())
+        val updated = WatchHistory.record(_state.value.history, entry)
+        if (updated == _state.value.history) return
+        _state.update { it.copy(history = updated) }
+        saveHistory(updated)
+    }
+
+    fun dismissHistory(url: String) {
+        val updated = WatchHistory.remove(_state.value.history, url)
+        _state.update { it.copy(history = updated) }
+        saveHistory(updated)
+    }
+
+    fun resumePosition(url: String): Long = WatchHistory.resumeAt(_state.value.history, url)
+
+    private fun saveHistory(list: List<HistoryEntry>) {
+        getApplication<Application>().getSharedPreferences(HISTORY_PREFS, 0)
+            .edit().putString(HISTORY_KEY, WatchHistory.encode(list)).apply()
+    }
+
     suspend fun episodesFor(item: AddonItem): List<Episode> =
         runCatching { StremioClient(http).episodes(item) }.getOrDefault(emptyList())
 
@@ -327,7 +368,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 async { runCatching { client.streams(m, item.type, videoId) }.getOrDefault(emptyList()) }
             }.awaitAll().flatten()
         }
-        return StreamResult(streams = all.filter { it.url != null }, skipped = all.count { it.url == null })
+        val now = System.currentTimeMillis()
+        // Streams that worked before come first, ones that recently failed come last.
+        val playable = all.filter { it.url != null }.sortedBy { s ->
+            when (streamHealth.status(s.url.orEmpty(), now)) {
+                StreamHealth.Status.Good -> 0
+                StreamHealth.Status.Unknown -> 1
+                StreamHealth.Status.Bad -> 2
+            }
+        }
+        return StreamResult(streams = playable, skipped = all.count { it.url == null })
     }
 
     private fun loadGames() {
@@ -658,6 +708,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 }
 
+private const val HISTORY_PREFS = "watch_history"
+private const val HISTORY_KEY = "data"
 private const val HEALTH_PREFS = "stream_health"
 private const val HEALTH_KEY = "data"
 
