@@ -30,6 +30,10 @@ data class AppSettings(
     // Playlists
     val refreshHours: Int = 0,
     val hideDeadChannels: Boolean = false,
+    // Language and ratings
+    val audioLanguage: String = "",
+    val subtitleLanguage: String = "",
+    val mdblistKey: String = "",
 )
 
 /** The values each choice-style setting offers, so the screen and the app agree. */
@@ -38,6 +42,20 @@ object SettingsOptions {
     val bufferSeconds = listOf(15, 30, 60)
     val homeChannelRows = listOf(0, 1, 2, 3, 4, 6)
     val refreshHours = listOf(0, 6, 12, 24)
+    val audioLanguages = listOf("", "en", "es", "fr", "de", "it", "pt")
+    val subtitleLanguages = listOf("", "off", "en", "es", "fr", "de", "it", "pt")
+
+    fun languageName(code: String): String = when (code) {
+        "" -> "Auto"
+        "off" -> "Off"
+        "en" -> "English"
+        "es" -> "Spanish"
+        "fr" -> "French"
+        "de" -> "German"
+        "it" -> "Italian"
+        "pt" -> "Portuguese"
+        else -> code
+    }
 
     /** [value] if it is one of [options], otherwise the closest option. */
     fun snap(value: Int, options: List<Int>): Int = options.minByOrNull { kotlin.math.abs(it - value) } ?: value
@@ -75,6 +93,9 @@ class SettingsStore(context: Context) {
             homeMyTeamsOnly = prefs.getBoolean("home_my_teams", defaults.homeMyTeamsOnly),
             refreshHours = SettingsOptions.snap(prefs.getInt("refresh_hours", defaults.refreshHours), SettingsOptions.refreshHours),
             hideDeadChannels = prefs.getBoolean("hide_dead", defaults.hideDeadChannels),
+            audioLanguage = prefs.getString("audio_lang", "").orEmpty(),
+            subtitleLanguage = prefs.getString("subtitle_lang", "").orEmpty(),
+            mdblistKey = prefs.getString("mdblist_key", "").orEmpty(),
         )
     }
 
@@ -103,6 +124,9 @@ class SettingsStore(context: Context) {
             .putBoolean("home_my_teams", settings.homeMyTeamsOnly)
             .putInt("refresh_hours", settings.refreshHours)
             .putBoolean("hide_dead", settings.hideDeadChannels)
+            .putString("audio_lang", settings.audioLanguage)
+            .putString("subtitle_lang", settings.subtitleLanguage)
+            .putString("mdblist_key", settings.mdblistKey.trim())
             .apply()
     }
 }

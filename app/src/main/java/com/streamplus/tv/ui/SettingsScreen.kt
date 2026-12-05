@@ -333,6 +333,9 @@ fun SettingsScreen(
                 ChoiceRow("Give up on a stalled stream after", SettingsOptions.stallSeconds, draft.stallSeconds, { "$it s" }) { draft = draft.copy(stallSeconds = it) }
                 ChoiceRow("Buffer ahead", SettingsOptions.bufferSeconds, draft.bufferSeconds, { "$it s" }) { draft = draft.copy(bufferSeconds = it) }
 
+                ChoiceRow("Preferred audio language", SettingsOptions.audioLanguages, draft.audioLanguage, { SettingsOptions.languageName(it) }) { draft = draft.copy(audioLanguage = it) }
+                ChoiceRow("Subtitles", SettingsOptions.subtitleLanguages, draft.subtitleLanguage, { SettingsOptions.languageName(it) }) { draft = draft.copy(subtitleLanguage = it) }
+
                 SectionTitle("Home screen")
                 ToggleRow("Show the Live and upcoming row", draft.showLiveRow) { draft = draft.copy(showLiveRow = it) }
                 ToggleRow("Show Sports on your channels", draft.showOnYourChannels) { draft = draft.copy(showOnYourChannels = it) }
@@ -341,6 +344,8 @@ fun SettingsScreen(
                 SectionTitle("Sports options")
                 ToggleRow("Hide scores on cards (no spoilers)", draft.hideSpoilers) { draft = draft.copy(hideSpoilers = it) }
                 ToggleRow("Home shows only my teams' games", draft.homeMyTeamsOnly) { draft = draft.copy(homeMyTeamsOnly = it) }
+
+                SettingsField("MDBList key (optional, shows IMDb and Rotten Tomatoes scores)", "Your mdblist.com API key", draft.mdblistKey) { draft = draft.copy(mdblistKey = it) }
 
                 SectionTitle("Playlists")
                 ChoiceRow("Refresh playlists every", SettingsOptions.refreshHours, draft.refreshHours, { if (it == 0) "Off" else "$it h" }) { draft = draft.copy(refreshHours = it) }

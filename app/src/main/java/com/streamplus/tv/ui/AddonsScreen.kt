@@ -141,10 +141,13 @@ fun AddonDetailScreen(
     item: AddonItem,
     loadEpisodes: suspend (AddonItem) -> List<Episode>,
     loadStreams: suspend (AddonItem, String) -> StreamResult,
-    onPlay: (Channel) -> Unit,
+    onPlay: (Channel, List<Channel>) -> Unit,
     onBack: () -> Unit,
+    loadRatings: suspend (AddonItem) -> String = { "" },
 ) {
     BackHandler(onBack = onBack)
+    var ratings by remember(item) { mutableStateOf("") }
+    LaunchedEffect(item) { ratings = runCatching { loadRatings(item) }.getOrDefault("") }
     val isSeries = item.type == "series"
     var episodes by remember(item) { mutableStateOf<List<Episode>?>(null) }
     var season by remember(item) { mutableIntStateOf(1) }
@@ -226,6 +229,7 @@ fun AddonDetailScreen(
                         if (isSeries) "Series" else "Movie",
                     ).filter { it.isNotBlank() }.joinToString("  ·  ")
                     Text(meta, color = Palette.Gold, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    if (ratings.isNotBlank()) Text(ratings, color = Palette.TextPrimary, fontSize = 15.sp)
                     if (item.description.isNotBlank()) {
                         Text(
                             item.description,
@@ -327,15 +331,18 @@ fun AddonDetailScreen(
                                 onClick = {
                                     val url = stream.url ?: return@FocusCard
                                     val label = chosen?.let { "${item.name}  S${it.season} E${it.number}" } ?: item.name
+                                    fun asChannel(u: String) = Channel(
+                                        id = u,
+                                        name = label,
+                                        url = u,
+                                        group = "Addon",
+                                        logo = item.poster,
+                                        live = false,
+                                    )
+                                    // If this stream fails, the player tries the others in the list.
                                     onPlay(
-                                        Channel(
-                                            id = url,
-                                            name = label,
-                                            url = url,
-                                            group = "Addon",
-                                            logo = item.poster,
-                                            live = false,
-                                        )
+                                        asChannel(url),
+                                        playable.mapNotNull { it.url }.filter { it != url }.map(::asChannel),
                                     )
                                 },
                                 modifier = Modifier.fillMaxWidth(),
