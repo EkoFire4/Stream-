@@ -308,6 +308,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val old = _state.value.settings
         store.save(new)
         _state.update { it.copy(settings = new) }
+        if (new.guideMap != old.guideMap) {
+            _state.value.epg?.manual = com.streamplus.tv.iptv.GuideMatch.parse(new.guideMap)
+            recomputeMatches()
+        }
         if (new.channelOverrides != old.channelOverrides && lastMerged.isNotEmpty()) {
             val shown = presentChannels(lastMerged, new, System.currentTimeMillis())
             _state.update { it.copy(channels = shown) }
@@ -956,9 +960,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             }.getOrNull()
+            index?.manual = com.streamplus.tv.iptv.GuideMatch.parse(_state.value.settings.guideMap)
             _state.update { it.copy(epg = index) }
             recomputeMatches()
         }
+    }
+
+    fun mapGuide(channel: Channel, guideId: String?) {
+        val s = _state.value.settings
+        saveSettings(s.copy(guideMap = com.streamplus.tv.iptv.GuideMatch.set(s.guideMap, channel.url, guideId)))
     }
 
     private fun maybeGunzip(raw: InputStream): InputStream {

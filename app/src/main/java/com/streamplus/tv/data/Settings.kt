@@ -46,6 +46,7 @@ data class AppSettings(
     val lockedGroups: List<String> = emptyList(),
     val lockedChannels: List<String> = emptyList(),
     val channelOverrides: List<String> = emptyList(),
+    val guideMap: List<String> = emptyList(),
     val audioOutput: String = "auto",
     val frameMatch: String = "movies",
     val subtitleSize: String = "normal",
@@ -135,6 +136,7 @@ class SettingsStore(context: Context) {
             lockedGroups = prefs.getString("locked_groups", "").orEmpty().lines().filter { it.isNotBlank() },
             lockedChannels = prefs.getString("locked_channels", "").orEmpty().lines().filter { it.isNotBlank() },
             channelOverrides = prefs.getString("channel_overrides", "").orEmpty().lines().filter { it.isNotBlank() },
+            guideMap = prefs.getString("guide_map", "").orEmpty().lines().filter { it.isNotBlank() },
             audioOutput = prefs.getString("audio_output", defaults.audioOutput).orEmpty(),
             frameMatch = prefs.getString("frame_match", defaults.frameMatch).orEmpty(),
             subtitleSize = prefs.getString("subtitle_size", defaults.subtitleSize).orEmpty(),
@@ -188,6 +190,7 @@ class SettingsStore(context: Context) {
             .putString("locked_groups", settings.lockedGroups.joinToString("\n"))
             .putString("locked_channels", settings.lockedChannels.joinToString("\n"))
             .putString("channel_overrides", settings.channelOverrides.joinToString("\n"))
+            .putString("guide_map", settings.guideMap.joinToString("\n"))
             .putString("audio_output", settings.audioOutput)
             .putString("frame_match", settings.frameMatch)
             .putString("subtitle_size", settings.subtitleSize)

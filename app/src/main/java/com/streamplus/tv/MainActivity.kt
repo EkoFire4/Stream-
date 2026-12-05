@@ -309,6 +309,11 @@ class MainActivity : ComponentActivity() {
                                     onRetryScores = viewModel::retryScores,
                                     onRefresh = viewModel::refreshAll,
                                 )
+                                Screen.GuideFix -> com.streamplus.tv.ui.GuideFixScreen(
+                                    state = state,
+                                    onMap = viewModel::mapGuide,
+                                    onBack = { screen = Screen.Settings },
+                                )
                                 Screen.Recordings -> RecordingsScreen(
                                     state = state,
                                     onCancel = viewModel::cancelRecording,
@@ -345,6 +350,7 @@ class MainActivity : ComponentActivity() {
                                     checkXtream = viewModel::xtreamStatus,
                                     onOpenRecordings = { screen = Screen.Recordings },
                                     onOpenDiagnostics = { screen = Screen.Diagnostics },
+                                    onOpenGuideFix = { screen = Screen.GuideFix },
                                     onSetPin = viewModel::setPin,
                                 )
                             }
