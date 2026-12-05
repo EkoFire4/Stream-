@@ -51,6 +51,7 @@ fun CinemaScreen(
     onOpenSettings: () -> Unit,
     onOpenTitle: (Title) -> Unit = {},
     onOpenAddonItem: (AddonItem) -> Unit = {},
+    onLoadMore: (AddonRow) -> Unit = {},
 ) {
     // Every catalogue from the person's addons is shown as it comes, whatever kind of title it holds.
     val rows = remember(state.addonRows) { state.addonRows.filter { it.items.isNotEmpty() } }
@@ -91,11 +92,11 @@ fun CinemaScreen(
                         Text("Add a TMDB key in Settings for trending lists and automatic trailers.", color = Palette.TextSecondary, fontSize = 15.sp)
                     }
                 }
-                addonCatalogueRows(rows, onOpenAddonItem)
+                addonCatalogueRows(rows, onOpenAddonItem, onLoadMore)
             }
         }
     } else {
-        CinemaContent(state, trailerFor, onOpenTitle, rows, onOpenAddonItem)
+        CinemaContent(state, trailerFor, onOpenTitle, rows, onOpenAddonItem, onLoadMore)
     }
 }
 
@@ -103,20 +104,10 @@ fun CinemaScreen(
 private fun androidx.compose.foundation.lazy.LazyListScope.addonCatalogueRows(
     rows: List<AddonRow>,
     onOpen: (AddonItem) -> Unit,
+    onLoadMore: (AddonRow) -> Unit,
 ) {
-    items(rows.size, key = { "catalogue-$it" }) { index ->
-        val row = rows[index]
-        val shown = row.items
-        Column {
-            Spacer(Modifier.height(12.dp))
-            SectionTitle(row.title)
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                contentPadding = PaddingValues(vertical = 16.dp, horizontal = 4.dp),
-            ) {
-                items(shown.size) { i -> PosterCard(shown[i]) { onOpen(shown[i]) } }
-            }
-        }
+    items(rows.size, key = { "catalogue-${rows[it].key}" }) { index ->
+        CatalogueRow(rows[index], onOpen, onLoadMore)
     }
 }
 
@@ -127,6 +118,7 @@ private fun CinemaContent(
     onOpenTitle: (Title) -> Unit,
     catalogues: List<AddonRow>,
     onOpenAddonItem: (AddonItem) -> Unit,
+    onLoadMore: (AddonRow) -> Unit,
 ) {
     val tabs = listOf(
         "Trending movies" to state.trendingMovies,
@@ -302,7 +294,7 @@ private fun CinemaContent(
             }
             if (catalogues.isNotEmpty()) {
                 item(key = "cataloguesPad") { Spacer(Modifier.height(4.dp)) }
-                addonCatalogueRows(catalogues, onOpenAddonItem)
+                addonCatalogueRows(catalogues, onOpenAddonItem, onLoadMore)
             }
             }
         }

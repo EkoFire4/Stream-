@@ -39,6 +39,7 @@ import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import com.streamplus.tv.UiState
 import com.streamplus.tv.addons.AddonItem
+import com.streamplus.tv.addons.AddonRow
 import com.streamplus.tv.addons.Episode
 import com.streamplus.tv.addons.StreamGroups
 import com.streamplus.tv.playback.PlayExtras
@@ -51,6 +52,7 @@ fun AddonsScreen(
     state: UiState,
     onOpen: (AddonItem) -> Unit,
     onOpenSettings: () -> Unit,
+    onLoadMore: (AddonRow) -> Unit = {},
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -87,18 +89,28 @@ fun AddonsScreen(
                     fontSize = 16.sp,
                 )
             }
-            else -> items(state.addonRows.size, key = { "row-$it" }) { index ->
-                val row = state.addonRows[index]
-                Column {
-                    Spacer(Modifier.height(12.dp))
-                    SectionTitle(row.title)
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        contentPadding = PaddingValues(vertical = 16.dp, horizontal = 4.dp),
-                    ) {
-                        items(row.items.size) { i -> PosterCard(row.items[i]) { onOpen(row.items[i]) } }
-                    }
+            else -> items(state.addonRows.size, key = { state.addonRows[it].key }) { index ->
+                CatalogueRow(state.addonRows[index], onOpen, onLoadMore)
+            }
+        }
+    }
+}
+
+/** One poster row. Reaching its end fetches the next page, so a catalogue isn't cut off at its first batch. */
+@Composable
+internal fun CatalogueRow(row: AddonRow, onOpen: (AddonItem) -> Unit, onLoadMore: (AddonRow) -> Unit) {
+    Column {
+        Spacer(Modifier.height(12.dp))
+        SectionTitle(row.title)
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(vertical = 16.dp, horizontal = 4.dp),
+        ) {
+            items(row.items.size, key = { row.items[it].id }) { i ->
+                if (row.hasMore && i >= row.items.size - 4) {
+                    androidx.compose.runtime.LaunchedEffect(row.items.size) { onLoadMore(row) }
                 }
+                PosterCard(row.items[i]) { onOpen(row.items[i]) }
             }
         }
     }
