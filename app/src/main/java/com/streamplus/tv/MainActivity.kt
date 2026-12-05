@@ -1,6 +1,7 @@
 package com.streamplus.tv
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -13,6 +14,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -25,7 +27,9 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.darkColorScheme
 import com.streamplus.tv.addons.AddonItem
 import com.streamplus.tv.iptv.Channel
+import com.streamplus.tv.media.Title
 import com.streamplus.tv.sports.Game
+import kotlinx.coroutines.launch
 import com.streamplus.tv.ui.AddonDetailScreen
 import com.streamplus.tv.ui.AddonsScreen
 import com.streamplus.tv.ui.CinemaScreen
@@ -57,6 +61,17 @@ class MainActivity : ComponentActivity() {
                 var screen by rememberSaveable { mutableStateOf(Screen.Home) }
                 var matchGame by remember { mutableStateOf<Game?>(null) }
                 val sidebarFocus = remember { FocusRequester() }
+                val scope = rememberCoroutineScope()
+                val openTitle: (Title) -> Unit = { title ->
+                    scope.launch {
+                        val found = viewModel.addonItemFor(title)
+                        if (found != null) {
+                            detail = found
+                        } else {
+                            Toast.makeText(this@MainActivity, "Couldn't find streams for ${title.name}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
 
                 val channel = playing
                 val item = detail
@@ -148,12 +163,14 @@ class MainActivity : ComponentActivity() {
                                     state = state,
                                     trailerFor = viewModel::trailerFor,
                                     onOpenSettings = openSettings,
+                                    onOpenTitle = openTitle,
                                 )
                                 Screen.Series -> CinemaScreen(
                                     isTv = true,
                                     state = state,
                                     trailerFor = viewModel::trailerFor,
                                     onOpenSettings = openSettings,
+                                    onOpenTitle = openTitle,
                                 )
                                 Screen.Addons -> AddonsScreen(
                                     state = state,

@@ -45,6 +45,7 @@ fun CinemaScreen(
     state: UiState,
     trailerFor: suspend (Title) -> String?,
     onOpenSettings: () -> Unit,
+    onOpenTitle: (Title) -> Unit = {},
 ) {
     if (state.settings.tmdbKey.isBlank()) {
         Column(
@@ -67,7 +68,7 @@ fun CinemaScreen(
             )
         }
     } else {
-        CinemaContent(isTv, state, trailerFor)
+        CinemaContent(isTv, state, trailerFor, onOpenTitle)
     }
 }
 
@@ -76,6 +77,7 @@ private fun CinemaContent(
     isTv: Boolean,
     state: UiState,
     trailerFor: suspend (Title) -> String?,
+    onOpenTitle: (Title) -> Unit,
 ) {
     val trending = if (isTv) state.trendingSeries else state.trendingMovies
     val popular = if (isTv) state.popularSeries else state.popularMovies
@@ -194,8 +196,12 @@ private fun CinemaContent(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Pill("Trending", onClick = { tab = 0 }, primary = tab == 0)
-                    Pill("Popular", onClick = { tab = 1 }, primary = tab == 1)
+                    if (current != null) {
+                        Pill("Watch", onClick = { onOpenTitle(current) }, primary = true)
+                        if (trailer != null) Pill("Trailer", onClick = { fullscreen = true })
+                    }
+                    Pill("Trending", onClick = { tab = 0 }, primary = false)
+                    Pill("Popular", onClick = { tab = 1 }, primary = false)
                 }
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -203,7 +209,8 @@ private fun CinemaContent(
                 ) {
                     items(list) { title ->
                         FocusCard(
-                            onClick = { if (trailer != null) fullscreen = true },
+                            onClick = { onOpenTitle(title) },
+                            onLongClick = { if (trailer != null) fullscreen = true },
                             onFocus = { selected = title },
                             modifier = Modifier
                                 .width(132.dp)

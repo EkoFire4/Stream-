@@ -284,6 +284,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Turns a TMDB title into something the addon screens can open: it looks up the IMDb number,
+     * and uses the public Cinemeta addon for the episode list of a series. Null when TMDB has no
+     * IMDb number or can't be reached.
+     */
+    suspend fun addonItemFor(title: Title): AddonItem? {
+        val key = _state.value.settings.tmdbKey
+        if (key.isBlank()) return null
+        val imdb = runCatching { TmdbClient(http, key).imdbId(title) }.getOrNull() ?: return null
+        return AddonItem(
+            id = imdb,
+            type = if (title.isTv) "series" else "movie",
+            name = title.name,
+            poster = title.posterUrl,
+            background = title.backdropUrl,
+            description = title.overview,
+            year = title.year,
+            rating = if (title.rating > 0) "%.1f".format(title.rating) else "",
+            addonBase = CINEMETA,
+        )
+    }
+
     suspend fun episodesFor(item: AddonItem): List<Episode> =
         runCatching { StremioClient(http).episodes(item) }.getOrDefault(emptyList())
 
@@ -610,3 +632,5 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
 private const val HEALTH_PREFS = "stream_health"
 private const val HEALTH_KEY = "data"
+
+private const val CINEMETA = "https://v3-cinemeta.strem.io"
