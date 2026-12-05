@@ -1,6 +1,5 @@
 package com.streamplus.tv.addons
 
-import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -53,6 +52,22 @@ object AddonUrls {
         url = url.substringBefore('?').removeSuffix("/")
         if (url.endsWith("/manifest.json")) url = url.removeSuffix("/manifest.json")
         return url.removeSuffix("/")
+    }
+
+    /**
+     * Percent-encodes a URL path segment the same way android.net.Uri.encode does:
+     * letters, digits and _-!.~'()* stay as they are, as does anything in [allow].
+     * It runs on a plain JVM, so it can be unit tested.
+     */
+    fun encode(value: String, allow: String = ""): String {
+        val out = StringBuilder()
+        for (byte in value.toByteArray(Charsets.UTF_8)) {
+            val code = byte.toInt() and 0xFF
+            val c = code.toChar()
+            val keep = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c in "_-!.~'()*" || c in allow
+            if (keep) out.append(c) else out.append('%').append("%02X".format(code))
+        }
+        return out.toString()
     }
 }
 
@@ -120,7 +135,7 @@ class StremioClient(private val http: OkHttpClient) {
     }
 
     suspend fun catalog(manifest: AddonManifest, catalog: AddonCatalog): AddonRow {
-        val obj = get("${manifest.base}/catalog/${catalog.type}/${Uri.encode(catalog.id)}.json")
+        val obj = get("${manifest.base}/catalog/${catalog.type}/${AddonUrls.encode(catalog.id)}.json")
         val items = (obj["metas"] as? JsonArray)?.mapNotNull { element ->
             (element as? JsonObject)?.toItem(manifest.base, catalog.type)
         }.orEmpty()
@@ -128,7 +143,7 @@ class StremioClient(private val http: OkHttpClient) {
     }
 
     suspend fun episodes(item: AddonItem): List<Episode> {
-        val obj = get("${item.addonBase}/meta/${item.type}/${Uri.encode(item.id, ":")}.json")
+        val obj = get("${item.addonBase}/meta/${item.type}/${AddonUrls.encode(item.id, ":")}.json")
         val meta = obj["meta"] as? JsonObject ?: return emptyList()
         return (meta["videos"] as? JsonArray)?.mapNotNull { element ->
             val v = element as? JsonObject ?: return@mapNotNull null
@@ -143,7 +158,7 @@ class StremioClient(private val http: OkHttpClient) {
     }
 
     suspend fun streams(manifest: AddonManifest, type: String, videoId: String): List<AddonStream> {
-        val obj = get("${manifest.base}/stream/$type/${Uri.encode(videoId, ":")}.json")
+        val obj = get("${manifest.base}/stream/$type/${AddonUrls.encode(videoId, ":")}.json")
         return (obj["streams"] as? JsonArray)?.mapNotNull { element ->
             val s = element as? JsonObject ?: return@mapNotNull null
             val url = s["url"].str()?.takeIf { it.startsWith("http", ignoreCase = true) }
