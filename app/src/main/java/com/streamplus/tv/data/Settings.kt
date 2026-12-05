@@ -27,6 +27,8 @@ data class AppSettings(
     // Sports
     val hideSpoilers: Boolean = false,
     val homeMyTeamsOnly: Boolean = false,
+    val kickoffAlerts: Boolean = true,
+    val alertLeadMinutes: Int = 10,
     val spotlightTrailers: Boolean = true,
     val reduceMotion: Boolean = false,
     // Playlists
@@ -43,6 +45,7 @@ object SettingsOptions {
     val stallSeconds = listOf(8, 15, 30)
     val bufferSeconds = listOf(15, 30, 60)
     val refreshHours = listOf(0, 6, 12, 24)
+    val alertLeadMinutes = listOf(5, 10, 30, 60)
     val audioLanguages = listOf("", "en", "es", "fr", "de", "it", "pt")
     val subtitleLanguages = listOf("", "off", "en", "es", "fr", "de", "it", "pt")
 
@@ -92,6 +95,8 @@ class SettingsStore(context: Context) {
             showOnYourChannels = prefs.getBoolean("show_on_channels", defaults.showOnYourChannels),
             hideSpoilers = prefs.getBoolean("hide_spoilers", defaults.hideSpoilers),
             homeMyTeamsOnly = prefs.getBoolean("home_my_teams", defaults.homeMyTeamsOnly),
+            kickoffAlerts = prefs.getBoolean("kickoff_alerts", defaults.kickoffAlerts),
+            alertLeadMinutes = SettingsOptions.snap(prefs.getInt("alert_lead", defaults.alertLeadMinutes), SettingsOptions.alertLeadMinutes),
             spotlightTrailers = prefs.getBoolean("spotlight_trailers", defaults.spotlightTrailers),
             reduceMotion = prefs.getBoolean("reduce_motion", defaults.reduceMotion),
             refreshHours = SettingsOptions.snap(prefs.getInt("refresh_hours", defaults.refreshHours), SettingsOptions.refreshHours),
@@ -125,6 +130,8 @@ class SettingsStore(context: Context) {
             .putBoolean("show_on_channels", settings.showOnYourChannels)
             .putBoolean("hide_spoilers", settings.hideSpoilers)
             .putBoolean("home_my_teams", settings.homeMyTeamsOnly)
+            .putBoolean("kickoff_alerts", settings.kickoffAlerts)
+            .putInt("alert_lead", settings.alertLeadMinutes)
             .putBoolean("spotlight_trailers", settings.spotlightTrailers)
             .putBoolean("reduce_motion", settings.reduceMotion)
             .putInt("refresh_hours", settings.refreshHours)

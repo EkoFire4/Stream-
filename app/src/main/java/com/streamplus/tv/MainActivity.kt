@@ -51,6 +51,8 @@ import com.streamplus.tv.ui.SportsScreen
 
 class MainActivity : ComponentActivity() {
     private val viewModel: AppViewModel by viewModels()
+    private val askForNotifications =
+        registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -230,6 +232,13 @@ class MainActivity : ComponentActivity() {
                                     playing = channel
                                 },
                                 onClose = { matchGame = null },
+                                onToggleTeam = { team ->
+                                    viewModel.toggleTeam(team)
+                                    // Android 13 and later ask before showing reminders.
+                                    if (android.os.Build.VERSION.SDK_INT >= 33 && !com.streamplus.tv.alerts.AlertScheduler.canNotify(this@MainActivity)) {
+                                        askForNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                },
                             )
                         }
                     }

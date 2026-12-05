@@ -347,6 +347,8 @@ fun SettingsScreen(
                 SectionTitle("Sports options")
                 ToggleRow("Hide scores on cards (no spoilers)", draft.hideSpoilers) { draft = draft.copy(hideSpoilers = it) }
                 ToggleRow("Home shows only my teams' games", draft.homeMyTeamsOnly) { draft = draft.copy(homeMyTeamsOnly = it) }
+                ToggleRow("Remind me before my teams kick off", draft.kickoffAlerts) { draft = draft.copy(kickoffAlerts = it) }
+                ChoiceRow("Remind me", SettingsOptions.alertLeadMinutes, draft.alertLeadMinutes, { "$it min before" }) { draft = draft.copy(alertLeadMinutes = it) }
 
                 SettingsField("MDBList key (optional, shows IMDb and Rotten Tomatoes scores)", "Your mdblist.com API key", draft.mdblistKey) { draft = draft.copy(mdblistKey = it) }
 

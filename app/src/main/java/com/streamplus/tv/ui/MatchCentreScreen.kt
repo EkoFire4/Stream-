@@ -55,6 +55,7 @@ fun MatchCentreScreen(
     load: suspend (Game) -> MatchDetail?,
     onPlay: (Channel) -> Unit,
     onClose: () -> Unit,
+    onToggleTeam: (String) -> Unit = {},
 ) {
     BackHandler(onBack = onClose)
     var detail by remember(game.key) { mutableStateOf<MatchDetail?>(null) }
@@ -83,6 +84,22 @@ fun MatchCentreScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item(key = "header") { MatchHeader(current) }
+
+            if (!current.isEvent) {
+                item(key = "follow") {
+                    val followed = state.settings.favoriteTeams
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 8.dp)) {
+                        listOf(current.home, current.away).forEach { team ->
+                            val on = followed.any { it.equals(team, ignoreCase = true) }
+                            Pill(
+                                if (on) "Following $team" else "Follow $team",
+                                onClick = { onToggleTeam(team) },
+                                primary = !on,
+                            )
+                        }
+                    }
+                }
+            }
 
             item(key = "watch") {
                 Column {
