@@ -50,6 +50,7 @@ fun GuideScreen(
     state: UiState,
     onPlay: (Channel) -> Unit,
     onOpenSettings: () -> Unit,
+    onRecord: (Channel, Programme) -> Unit = { _, _ -> },
 ) {
     val epg = state.epg
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -194,6 +195,7 @@ fun GuideScreen(
                                                 )
                                             }
                                         },
+                                        onLongClick = { onRecord(row.channel, programme) },
                                         onFocus = { selected = row.channel to programme },
                                         modifier = Modifier
                                             .weight(segment.minutes.coerceAtLeast(1f))

@@ -20,6 +20,7 @@ import com.streamplus.tv.iptv.ChannelLinks
 import com.streamplus.tv.iptv.M3uParser
 import com.streamplus.tv.iptv.Playlists
 import com.streamplus.tv.iptv.StalkerAccount
+import com.streamplus.tv.iptv.StalkerLink
 import com.streamplus.tv.iptv.StalkerClient
 import com.streamplus.tv.iptv.StreamHealth
 import com.streamplus.tv.iptv.Xtream
@@ -48,6 +49,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.streamplus.tv.recording.RecStatus
+import com.streamplus.tv.recording.Recorder
+import com.streamplus.tv.recording.Recording
+import com.streamplus.tv.recording.RecordingPlan
+import com.streamplus.tv.recording.RecordingStore
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import java.io.File
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -57,6 +66,7 @@ data class UiState(
     val games: List<Game> = emptyList(),
     val hubGames: List<Game> = emptyList(),
     val catchup: Map<String, CatchupInfo> = emptyMap(),
+    val recordings: List<Recording> = emptyList(),
     val hubLoading: Boolean = false,
     val epg: EpgIndex? = null,
     val matches: Map<String, List<Match>> = emptyMap(),
@@ -82,6 +92,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val trailerCache = ConcurrentHashMap<String, String>()
     private val streamHealth = StreamHealth()
     private val stalker = StalkerClient(http)
+    private val recorder = Recorder(http)
+    private val recordingStore = RecordingStore(app)
+    private val recordingJobs = ConcurrentHashMap<String, Job>()
+    private val appContext = app
 
     private val _state = MutableStateFlow(UiState(settings = store.load()))
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -120,6 +134,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     init {
         startPairing()
         refreshAll()
+        _state.update { it.copy(recordings = RecordingPlan.afterRestart(recordingStore.load())) }
+        viewModelScope.launch {
+            while (true) {
+                recordingTick()
+                delay(10_000)
+            }
+        }
         viewModelScope.launch {
             while (true) {
                 delay(60_000)
@@ -355,6 +376,93 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * the same channel from the loaded playlists. Anything that isn't a playlist
      * channel (for example an addon stream) is played on its own.
      */
+    private fun recordingsDir(): File {
+        val base = appContext.getExternalFilesDir(android.os.Environment.DIRECTORY_MOVIES) ?: appContext.filesDir
+        return File(base, "Stream+")
+    }
+
+    private fun toast(text: String) {
+        android.widget.Toast.makeText(appContext, text, android.widget.Toast.LENGTH_LONG).show()
+    }
+
+    private fun changeRecordings(persist: Boolean = true, change: (List<Recording>) -> List<Recording>) {
+        _state.update { it.copy(recordings = change(it.recordings)) }
+        if (persist) recordingStore.save(_state.value.recordings)
+    }
+
+    private fun updateRecording(id: String, persist: Boolean = true, change: (Recording) -> Recording) =
+        changeRecordings(persist) { list -> list.map { if (it.id == id) change(it) else it } }
+
+    /** Records [title] on [channel] between the two times. Starts straight away if it has already begun. */
+    fun scheduleRecording(channel: Channel, title: String, startMs: Long, stopMs: Long) {
+        val now = System.currentTimeMillis()
+        if (stopMs <= now) {
+            toast("That programme has already finished")
+            return
+        }
+        if (RecordingPlan.overlaps(_state.value.recordings, channel.url, startMs, stopMs)) {
+            toast("Already set to record on this channel")
+            return
+        }
+        val rec = Recording(
+            id = "rec-$startMs-${channel.id}",
+            channelName = channel.name,
+            url = channel.url,
+            title = title,
+            startMs = startMs,
+            stopMs = stopMs,
+        )
+        changeRecordings { it + rec }
+        toast(if (startMs <= now) "Recording started: $title" else "Recording scheduled: $title")
+        recordingTick()
+    }
+
+    /** Starts anything that is due and marks missed slots. Runs every few seconds while the app is open. */
+    private fun recordingTick() {
+        val now = System.currentTimeMillis()
+        val list = _state.value.recordings
+        RecordingPlan.missed(list, now).forEach { m ->
+            updateRecording(m.id) { it.copy(status = RecStatus.Failed, error = "Missed: the app wasn't running") }
+        }
+        RecordingPlan.due(list, now).forEach { startRecording(it) }
+    }
+
+    private fun startRecording(rec: Recording) {
+        if (recordingJobs.containsKey(rec.id)) return
+        val file = File(recordingsDir(), RecordingPlan.fileName(rec))
+        updateRecording(rec.id) { it.copy(status = RecStatus.Recording, file = file.absolutePath, error = null) }
+        recordingJobs[rec.id] = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val link = if (StalkerLink.isStalker(rec.url)) stalker.resolve(rec.url) else rec.url
+                val bytes = recorder.record(link, file, rec.stopMs) { total ->
+                    updateRecording(rec.id, persist = false) { it.copy(bytes = total) }
+                }
+                updateRecording(rec.id) {
+                    if (bytes > 0) it.copy(status = RecStatus.Done, bytes = bytes) else it.copy(status = RecStatus.Failed, error = "Nothing was received")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                updateRecording(rec.id) { it.copy(status = RecStatus.Failed, error = e.message ?: "Recording failed") }
+            } finally {
+                recordingJobs.remove(rec.id)
+            }
+        }
+    }
+
+    /** Stops a recording that is running, or cancels one that hasn't started. The part already saved is kept. */
+    fun cancelRecording(id: String) {
+        updateRecording(id) { it.copy(status = RecStatus.Cancelled) }
+        recordingJobs.remove(id)?.cancel()
+    }
+
+    /** Removes the entry and deletes its file. */
+    fun deleteRecording(id: String) {
+        recordingJobs.remove(id)?.cancel()
+        _state.value.recordings.firstOrNull { it.id == id }?.file?.let { runCatching { File(it).delete() } }
+        changeRecordings { list -> list.filter { it.id != id } }
+    }
+
     /** Turns portal channel addresses into playable links; other addresses pass through. */
     suspend fun resolveStream(url: String): String = stalker.resolve(url)
 

@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -54,6 +55,7 @@ enum class Screen(val label: String, val icon: ImageVector) {
     Sports("Sports", Icons.Filled.Star),
     Movies("Movies", Icons.Filled.Favorite),
     Series("Series", Icons.AutoMirrored.Filled.List),
+    Recordings("Recordings", Icons.Filled.Notifications),
     Addons("Addons", Icons.Filled.Add),
     Settings("Settings", Icons.Filled.Settings),
 }
