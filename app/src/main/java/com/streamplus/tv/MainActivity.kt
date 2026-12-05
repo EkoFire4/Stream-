@@ -61,6 +61,8 @@ class MainActivity : ComponentActivity() {
                 val state by viewModel.state.collectAsStateWithLifecycle()
                 var playing by remember { mutableStateOf<Channel?>(null) }
                 var playingAlternates by remember { mutableStateOf<List<Channel>>(emptyList()) }
+                val flip = remember { com.streamplus.tv.playback.ChannelFlip() }
+                var flipTick by remember { mutableStateOf(0) }
                 var playingExtras by remember { mutableStateOf(com.streamplus.tv.playback.PlayExtras()) }
                 var multiChannels by remember { mutableStateOf<List<Channel>>(emptyList()) }
                 var showMulti by remember { mutableStateOf(false) }
@@ -89,8 +91,33 @@ class MainActivity : ComponentActivity() {
                     val candidates = remember(channel.url) {
                         if (playingAlternates.isNotEmpty()) listOf(channel) + playingAlternates else viewModel.candidatesFor(channel)
                     }
+                    androidx.compose.runtime.LaunchedEffect(channel.url) {
+                        if (channel.live) { flip.visit(channel); flipTick += 1 }
+                    }
                     PlayerScreen(
                         channel = channel,
+                        extraOptions = run {
+                            val info = state.catchup[channel.url]
+                            val now = System.currentTimeMillis()
+                            val current = if (channel.live && info != null) state.epg?.nowNext(channel, now)?.first else null
+                            val links = if (current != null && info != null) com.streamplus.tv.iptv.Xtream.catchupUrls(info, current, now, allowAiring = true) else emptyList()
+                            if (links.isEmpty() || current == null) {
+                                emptyList<Pair<String, () -> Unit>>()
+                            } else {
+                                listOf<Pair<String, () -> Unit>>("Start over: ${current.title}" to {
+                                    val start = links.mapIndexed { i, link ->
+                                        Channel("catchup-$i-${current.start}-${channel.id}", "${channel.name}: ${current.title}", link, null, channel.logo, live = false)
+                                    }
+                                    playingAlternates = start.drop(1)
+                                    playing = start.first()
+                                })
+                            }
+                        },
+                        onFlip = if (flipTick >= 0 && flip.previous != null) {
+                            { flip.previous?.let { prev -> playingAlternates = emptyList(); playing = prev } }
+                        } else {
+                            null
+                        },
                         onBack = { playing = null; playingAlternates = emptyList(); playingExtras = com.streamplus.tv.playback.PlayExtras() },
                         extras = playingExtras,
                         onPlayNext = { next ->
@@ -197,6 +224,7 @@ class MainActivity : ComponentActivity() {
                                     onToggleFavorite = viewModel::toggleFavorite,
                                     onSettingsChange = viewModel::saveSettings,
                                     onRecord = { channel, p -> viewModel.scheduleRecording(channel, p.title, p.start, p.stop) },
+                                    onPlayCatchup = { first, rest -> playingAlternates = rest; playing = first },
                                 )
                                 Screen.Search -> SearchScreen(
                                     state = state,

@@ -63,6 +63,7 @@ fun LiveTvScreen(
     onToggleFavorite: (Channel) -> Unit = {},
     onSettingsChange: (AppSettings) -> Unit = {},
     onRecord: (Channel, Programme) -> Unit = { _, _ -> },
+    onPlayCatchup: (Channel, List<Channel>) -> Unit = { first, _ -> onPlay(first) },
 ) {
     val epg = state.epg
     val settings = state.settings
@@ -253,19 +254,21 @@ fun LiveTvScreen(
                                     is GuideSegment.Cell -> {
                                         val programme = segment.programme
                                         val airing = programme.start <= nowMs && nowMs < programme.stop
-                                        val replay = state.catchup[channel.url]?.let { Xtream.catchupUrl(it, programme, nowMs) }
+                                        val replayLinks = state.catchup[channel.url]?.let { Xtream.catchupUrls(it, programme, nowMs) }.orEmpty()
+                                        val replay = replayLinks.firstOrNull()
                                         FocusCard(
                                             onClick = {
                                                 if (airing) {
                                                     onPlay(channel)
-                                                } else if (replay != null) {
-                                                    onPlay(
+                                                } else if (replayLinks.isNotEmpty()) {
+                                                    val channels = replayLinks.mapIndexed { i, link ->
                                                         Channel(
-                                                            id = "catchup-${programme.start}-${channel.id}",
+                                                            id = "catchup-$i-${programme.start}-${channel.id}",
                                                             name = "${channel.name}: ${programme.title}",
-                                                            url = replay, group = null, logo = channel.logo, live = false,
-                                                        ),
-                                                    )
+                                                            url = link, group = null, logo = channel.logo, live = false,
+                                                        )
+                                                    }
+                                                    onPlayCatchup(channels.first(), channels.drop(1))
                                                 }
                                             },
                                             onLongClick = { onRecord(channel, programme) },
