@@ -55,6 +55,27 @@ class MainActivity : ComponentActivity() {
     private val askForNotifications =
         registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
 
+    /** True while a live channel is playing and picture-in-picture is allowed. Read when the person presses Home. */
+    @Volatile
+    private var pipReady = false
+    private var inPip by mutableStateOf(false)
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (pipReady && android.os.Build.VERSION.SDK_INT >= 26 && packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            runCatching {
+                enterPictureInPictureMode(
+                    android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(16, 9)).build(),
+                )
+            }
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inPip = isInPictureInPictureMode
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
@@ -93,6 +114,9 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val channel = playing
+                androidx.compose.runtime.SideEffect {
+                    pipReady = channel != null && channel.live && state.settings.pictureInPicture
+                }
                 val item = detail
                 val gated = channel != null && settingsNow.parentalPinHash.isNotEmpty() &&
                     !com.streamplus.tv.parental.Parental.sessionActive(unlockedAt, System.currentTimeMillis()) &&
@@ -199,6 +223,8 @@ class MainActivity : ComponentActivity() {
                         autoFailover = state.settings.autoFailover,
                         autoRestart = state.settings.autoRestart,
                         stallSeconds = state.settings.stallSeconds,
+                        pip = inPip,
+                        backgroundAudio = state.settings.backgroundAudio,
                         audioOutput = state.settings.audioOutput,
                         frameMatch = state.settings.frameMatch,
                         subtitleSize = state.settings.subtitleSize,

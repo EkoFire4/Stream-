@@ -81,6 +81,8 @@ fun PlayerScreen(
     frameMatch: String = "movies",
     subtitleSize: String = "normal",
     subtitleStyle: String = "classic",
+    pip: Boolean = false,
+    backgroundAudio: Boolean = false,
 ) {
     val context = LocalContext.current
     val player = remember {
@@ -262,6 +264,27 @@ fun PlayerScreen(
             player.release()
         }
     }
+    // Leaving the app pauses the stream, unless the person wants the sound to carry on. The picture-in-picture
+    // window keeps the activity started, so it keeps playing there. Coming back resumes what was playing.
+    val owner = context as? androidx.lifecycle.LifecycleOwner
+    DisposableEffect(owner, backgroundAudio) {
+        var wasPlaying = false
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> if (!backgroundAudio) {
+                    wasPlaying = player.playWhenReady
+                    player.pause()
+                }
+                androidx.lifecycle.Lifecycle.Event.ON_START -> if (wasPlaying) {
+                    player.play()
+                    wasPlaying = false
+                }
+                else -> Unit
+            }
+        }
+        owner?.lifecycle?.addObserver(observer)
+        onDispose { owner?.lifecycle?.removeObserver(observer) }
+    }
     LaunchedEffect(buffering, current.url) {
         if (buffering) {
             delay(stallSeconds * 1000L)
@@ -401,10 +424,11 @@ fun PlayerScreen(
                     playerView = this
                 }
             },
+            update = { view -> view.useController = !pip },
         )
 
         AnimatedVisibility(
-            visible = showTitle,
+            visible = showTitle && !pip,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.TopStart),
