@@ -91,7 +91,7 @@ fun PlayerScreen(
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(8_000)
             .setReadTimeoutMs(10_000)
-            .setUserAgent("Sportiva/0.5")
+            .setUserAgent("Sportiva/0.6")
         val bufferMs = bufferSeconds * 1000
         // "Always decode" gives the player the plain stereo-capable output profile, so a receiver that
         // advertises Dolby or DTS but plays silence can be worked around. Automatic is the player default.
