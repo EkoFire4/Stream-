@@ -2,9 +2,14 @@ package com.streamplus.tv.iptv
 
 /** Pure helpers for working with several playlists and a favourites list. */
 object Playlists {
-    /** The primary playlist followed by any extras, trimmed, without blanks or repeats. */
-    fun urls(primary: String, extras: List<String>): List<String> =
-        (listOf(primary) + extras).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    /**
+     * The primary playlist, then any extras, then a playlist link for each saved Xtream login,
+     * trimmed, without blanks or repeats. A login that can't be read is skipped.
+     */
+    fun urls(primary: String, extras: List<String>, xtreamLogins: List<String> = emptyList()): List<String> {
+        val fromLogins = xtreamLogins.mapNotNull { XtreamLogin.parse(it)?.let(XtreamLogin::playlistUrl) }
+        return (listOf(primary) + extras + fromLogins).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    }
 
     /** Joins channel lists in order and drops repeats of the same stream link. */
     fun merge(lists: List<List<Channel>>): List<Channel> {

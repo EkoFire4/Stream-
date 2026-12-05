@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -34,6 +35,8 @@ import androidx.tv.material3.Text
 import com.streamplus.tv.UiState
 import com.streamplus.tv.data.AppSettings
 import com.streamplus.tv.iptv.StalkerAccount
+import com.streamplus.tv.iptv.XtreamLogin
+import com.streamplus.tv.iptv.XtreamStatus
 import com.streamplus.tv.sports.League
 
 @Composable
@@ -41,6 +44,7 @@ fun SettingsScreen(
     state: UiState,
     onSave: (AppSettings) -> Unit,
     onAddAddon: (String, (String) -> Unit) -> Unit,
+    checkXtream: suspend (String) -> XtreamStatus? = { null },
 ) {
     var draft by remember(state.settings) { mutableStateOf(state.settings) }
     var teams by remember(state.settings) { mutableStateOf(state.settings.favoriteTeams.joinToString(", ")) }
@@ -50,6 +54,10 @@ fun SettingsScreen(
     var newPortal by remember { mutableStateOf("") }
     var newMac by remember { mutableStateOf("") }
     var portalError by remember { mutableStateOf<String?>(null) }
+    var newXtreamServer by remember { mutableStateOf("") }
+    var newXtreamUser by remember { mutableStateOf("") }
+    var newXtreamPass by remember { mutableStateOf("") }
+    var xtreamError by remember { mutableStateOf<String?>(null) }
     var addonMessage by remember { mutableStateOf<String?>(null) }
 
     fun withTeams(d: AppSettings): AppSettings =
@@ -141,6 +149,64 @@ fun SettingsScreen(
                             onSave(withTeams(draft.copy(extraPlaylists = draft.extraPlaylists + url)))
                         }
                         newPlaylist = ""
+                    },
+                )
+            }
+        }
+
+        item(key = "xtream") {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                SectionTitle("Xtream logins")
+                Text(
+                    "For a server, username and password from your provider. Its live channels join the rest of your channels.",
+                    color = Palette.TextSecondary,
+                    fontSize = 15.sp,
+                )
+                draft.xtreamLogins.forEach { line ->
+                    val account = XtreamLogin.parse(line)
+                    val status by produceState<XtreamStatus?>(initialValue = null, line) { value = checkXtream(line) }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                if (account != null) "${account.server}   ${account.user}   ••••••" else line,
+                                color = Palette.TextPrimary,
+                                fontSize = 14.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                status?.summary(System.currentTimeMillis()) ?: "Checking with the provider…",
+                                color = if (status?.accepted == false) Palette.Live else Palette.TextSecondary,
+                                fontSize = 13.sp,
+                            )
+                        }
+                        Pill("Remove", onClick = { onSave(withTeams(draft.copy(xtreamLogins = draft.xtreamLogins - line))) })
+                    }
+                }
+                SettingsField("Server", "http://server.example.com:8080", newXtreamServer) { newXtreamServer = it }
+                SettingsField("Username", "Your username", newXtreamUser) { newXtreamUser = it }
+                SettingsField("Password", "Your password", newXtreamPass) { newXtreamPass = it }
+                xtreamError?.let { Text(it, color = Palette.Live, fontSize = 14.sp) }
+                Pill(
+                    "Add login",
+                    onClick = {
+                        val account = XtreamLogin.parse("${newXtreamServer.trim()} ${newXtreamUser.trim()} ${newXtreamPass.trim()}")
+                        if (account == null) {
+                            xtreamError = "Enter a server address, a username and a password, with no spaces in any of them."
+                        } else {
+                            xtreamError = null
+                            val line = XtreamLogin.toLine(account)
+                            if (line !in draft.xtreamLogins) {
+                                onSave(withTeams(draft.copy(xtreamLogins = draft.xtreamLogins + line)))
+                            }
+                            newXtreamServer = ""
+                            newXtreamUser = ""
+                            newXtreamPass = ""
+                        }
                     },
                 )
             }

@@ -164,6 +164,7 @@ class MainActivity : ComponentActivity() {
                                     state = state,
                                     onSave = viewModel::saveSettings,
                                     onAddAddon = viewModel::addAddon,
+                                    checkXtream = viewModel::xtreamStatus,
                                 )
                             }
                         }

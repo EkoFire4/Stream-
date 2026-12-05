@@ -1,6 +1,7 @@
 package com.streamplus.tv.pairing
 
 import com.streamplus.tv.data.AppSettings
+import com.streamplus.tv.iptv.XtreamLogin
 import com.streamplus.tv.sports.League
 import fi.iki.elonen.NanoHTTPD
 import java.net.Inet4Address
@@ -49,6 +50,9 @@ class PairingServer(
             playlistUrl = value("playlist")?.trim() ?: old.playlistUrl,
             extraPlaylists = lines("playlists_extra") ?: old.extraPlaylists,
             stalkerPortals = lines("stalker_portals") ?: old.stalkerPortals,
+            xtreamLogins = lines("xtream_logins")
+                ?.mapNotNull { line -> XtreamLogin.parse(line)?.let(XtreamLogin::toLine) }
+                ?: old.xtreamLogins,
             epgUrl = value("epg")?.trim() ?: old.epgUrl,
             tmdbKey = value("tmdb")?.trim() ?: old.tmdbKey,
             favoriteTeams = value("teams")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }
@@ -97,6 +101,8 @@ class PairingServer(
             <textarea name="playlists_extra" placeholder="https://example.com/another.m3u">${esc(s.extraPlaylists.joinToString("\n"))}</textarea>
             <label>Stalker portals, one per line: portal address, a space, then your MAC</label>
             <textarea name="stalker_portals" placeholder="http://portal.example.com/c/ 00:1A:79:12:34:56">${esc(s.stalkerPortals.joinToString("\n"))}</textarea>
+            <label>Xtream logins, one per line: server, username, password, separated by spaces</label>
+            <textarea name="xtream_logins" placeholder="http://server.example.com:8080 username password">${esc(s.xtreamLogins.joinToString("\n"))}</textarea>
             <label>Guide (XMLTV) URL</label>
             <input type="url" name="epg" value="${esc(s.epgUrl)}" placeholder="https://example.com/guide.xml">
             <label>TMDB API key (movies and series)</label>
