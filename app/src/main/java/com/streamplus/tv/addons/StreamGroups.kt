@@ -23,13 +23,13 @@ object StreamGroups {
      * Groups keep the order the addons were added in. Inside a group, links that worked
      * lately come first, links that just failed come last, and higher quality wins ties.
      */
-    fun build(streams: List<AddonStream>): List<StreamGroup> =
+    fun build(streams: List<AddonStream>, order: ((List<AddonStream>) -> List<AddonStream>)? = null): List<StreamGroup> =
         streams
             .groupBy { it.source.ifBlank { OTHER } }
             .map { (source, list) ->
                 StreamGroup(
                     source,
-                    list.sortedWith(compareBy<AddonStream>({ it.health }, { quality(it.detail.ifBlank { it.label }) })),
+                    order?.invoke(list) ?: list.sortedWith(compareBy<AddonStream>({ it.health }, { quality(it.detail.ifBlank { it.label }) })),
                 )
             }
 }
