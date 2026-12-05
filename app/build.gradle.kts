@@ -13,8 +13,8 @@ android {
         applicationId = "com.streamplus.tv"
         minSdk = 23
         targetSdk = 34
-        versionCode = 10
-        versionName = "0.5.5"
+        versionCode = 11
+        versionName = "0.5.6"
     }
 
     signingConfigs {
