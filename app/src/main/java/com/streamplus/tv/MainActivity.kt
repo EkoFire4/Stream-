@@ -394,6 +394,10 @@ class MainActivity : ComponentActivity() {
                                     onOpenRecordings = { screen = Screen.Recordings },
                                     onOpenDiagnostics = { screen = Screen.Diagnostics },
                                     onOpenGuideFix = { screen = Screen.GuideFix },
+                                    onAddProfile = viewModel::addProfile,
+                                    onRenameProfile = viewModel::renameProfile,
+                                    onDeleteProfile = { id -> var result: String? = null; requirePin { result = viewModel.deleteProfile(id) }; result },
+                                    onSwitchProfile = { id -> requirePin { viewModel.switchProfile(id) } },
                                     onSetPin = viewModel::setPin,
                                 )
                             }

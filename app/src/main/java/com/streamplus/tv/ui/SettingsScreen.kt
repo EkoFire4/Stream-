@@ -50,7 +50,13 @@ fun SettingsScreen(
     onOpenDiagnostics: () -> Unit = {},
     onSetPin: (String?) -> Unit = {},
     onOpenGuideFix: () -> Unit = {},
+    onAddProfile: (String, Boolean) -> String? = { _, _ -> null },
+    onRenameProfile: (String, String) -> String? = { _, _ -> null },
+    onDeleteProfile: (String) -> String? = { null },
+    onSwitchProfile: (String) -> Unit = {},
 ) {
+    var profileName by remember { mutableStateOf("") }
+    var profileMessage by remember { mutableStateOf<String?>(null) }
     // 0 none, 1 check current PIN to change, 2 check current PIN to remove, 3 choose, 4 repeat
     var pinStep by remember { mutableStateOf(0) }
     var firstPin by remember { mutableStateOf("") }
@@ -411,6 +417,24 @@ fun SettingsScreen(
                         if (renamedN > 0) Pill("Reset names", onClick = { onSave(state.settings.copy(channelOverrides = com.streamplus.tv.iptv.ChannelOverrides.clearNames(state.settings.channelOverrides))) })
                     }
                 }
+
+                SectionTitle("Profiles")
+                Text("Each profile has its own playlists, favourites, library and history. Switching saves the one you're on.", color = Palette.TextSecondary, fontSize = 14.sp)
+                state.profiles.forEach { profile ->
+                    val active = profile.id == state.activeProfile
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(if (active) "${profile.name}  (in use)" else profile.name, color = Palette.TextPrimary, fontSize = 17.sp, modifier = Modifier.padding(top = 10.dp))
+                        if (!active) Pill("Switch", onClick = { onSwitchProfile(profile.id) })
+                        Pill("Rename to the name below", onClick = { profileMessage = onRenameProfile(profile.id, profileName) })
+                        if (!active) Pill("Delete", onClick = { profileMessage = onDeleteProfile(profile.id) })
+                    }
+                }
+                SettingsField("Profile name", "For example Kids", profileName) { profileName = it }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Pill("Add as a copy of this setup", onClick = { profileMessage = onAddProfile(profileName, true); if (profileMessage == null) profileName = "" })
+                    Pill("Add an empty profile", onClick = { profileMessage = onAddProfile(profileName, false); if (profileMessage == null) profileName = "" })
+                }
+                profileMessage?.let { Text(it, color = Palette.Live, fontSize = 14.sp) }
 
                 SectionTitle("Backup and restore")
                 Text("Scan the QR code at the top of Settings with your phone. The page it opens has Download backup and Restore buttons, so your setup can move to a new TV. The file holds your playlist logins, so keep it private.", color = Palette.TextSecondary, fontSize = 14.sp)

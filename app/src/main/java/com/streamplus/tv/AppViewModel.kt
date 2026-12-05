@@ -100,6 +100,8 @@ data class UiState(
     val trailerNote: String? = null,
     val probeResults: List<com.streamplus.tv.iptv.ProbeResult> = emptyList(),
     val probing: Boolean = false,
+    val profiles: List<com.streamplus.tv.profiles.Profile> = emptyList(),
+    val activeProfile: String = "",
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -163,7 +165,82 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private val profilePrefs get() = appContext.getSharedPreferences("profiles", 0)
+
+    private fun activeProfileId(): String = profilePrefs.getString("active", com.streamplus.tv.profiles.Profiles.DEFAULT_ID).orEmpty()
+
+    private fun storedProfiles(): List<com.streamplus.tv.profiles.Profile> =
+        com.streamplus.tv.profiles.Profiles.ensure(
+            com.streamplus.tv.profiles.Profiles.parse(profilePrefs.getString("list", "").orEmpty().lines().filter { it.isNotBlank() }),
+        )
+
+    private fun refreshProfileState() {
+        val list = storedProfiles()
+        val active = activeProfileId().takeIf { id -> list.any { it.id == id } } ?: list.first().id
+        _state.update { it.copy(profiles = list, activeProfile = active) }
+    }
+
+    init { refreshProfileState() }
+
+    private fun liveSnapshot(): String = com.streamplus.tv.backup.Backup.encode(
+        com.streamplus.tv.backup.Backup.PROFILE_SECTIONS.associateWith { appContext.getSharedPreferences(it, 0).all },
+        System.currentTimeMillis(),
+    )
+
+    private fun saveProfileSnapshot(id: String) {
+        profilePrefs.edit().putString("snap_$id", liveSnapshot()).putString("list", com.streamplus.tv.profiles.Profiles.encode(storedProfiles()).joinToString("\n")).commit()
+    }
+
+    /** Adds a profile. With [copyCurrent] it starts as a copy of what is on screen now, otherwise it starts empty. */
+    fun addProfile(name: String, copyCurrent: Boolean): String? {
+        val list = com.streamplus.tv.profiles.Profiles.add(storedProfiles(), name)
+            ?: return "Pick a name that isn't used, up to ${com.streamplus.tv.profiles.Profiles.MAX} profiles"
+        val created = list.last()
+        val edit = profilePrefs.edit().putString("list", com.streamplus.tv.profiles.Profiles.encode(list).joinToString("\n"))
+        if (copyCurrent) edit.putString("snap_${created.id}", liveSnapshot())
+        edit.commit()
+        refreshProfileState()
+        return null
+    }
+
+    fun renameProfile(id: String, name: String): String? {
+        val list = com.streamplus.tv.profiles.Profiles.rename(storedProfiles(), id, name) ?: return "Pick a name that isn't used"
+        profilePrefs.edit().putString("list", com.streamplus.tv.profiles.Profiles.encode(list).joinToString("\n")).commit()
+        refreshProfileState()
+        return null
+    }
+
+    fun deleteProfile(id: String): String? {
+        val list = com.streamplus.tv.profiles.Profiles.remove(storedProfiles(), id, _state.value.activeProfile)
+            ?: return "You can't delete the profile you're using, or the only one"
+        profilePrefs.edit().putString("list", com.streamplus.tv.profiles.Profiles.encode(list).joinToString("\n")).remove("snap_$id").commit()
+        refreshProfileState()
+        return null
+    }
+
+    /** Saves what is on screen into the current profile, then loads the other one. */
+    fun switchProfile(id: String) {
+        val list = storedProfiles()
+        val active = _state.value.activeProfile
+        val target = list.firstOrNull { it.id == id } ?: return
+        if (id == active) return
+        val snapshot = profilePrefs.getString("snap_$id", null)
+        val decoded = snapshot?.let { com.streamplus.tv.backup.Backup.decode(it) }
+        if (snapshot != null && decoded?.first == null) {
+            _state.update { it.copy(message = "That profile's saved data couldn't be read") }
+            return
+        }
+        profilePrefs.edit().putString("snap_$active", liveSnapshot())
+            .putString("list", com.streamplus.tv.profiles.Profiles.encode(list).joinToString("\n")).commit()
+        if (decoded?.first != null) applySections(decoded.first!!.sections) else com.streamplus.tv.backup.Backup.PROFILE_SECTIONS.forEach { appContext.getSharedPreferences(it, 0).edit().clear().commit() }
+        profilePrefs.edit().putString("active", id).commit()
+        reloadAfterRestore("Switched to ${target.name}")
+        refreshProfileState()
+    }
+
     private fun exportBackup(): String {
+        // Keep the saved copy of the profile in use current, so the backup holds every profile as it is now.
+        saveProfileSnapshot(_state.value.activeProfile.ifEmpty { com.streamplus.tv.profiles.Profiles.DEFAULT_ID })
         val sections = com.streamplus.tv.backup.Backup.SECTIONS.associateWith { name ->
             appContext.getSharedPreferences(name, 0).all
         }
@@ -174,7 +251,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun importBackup(text: String): String? {
         val (restored, error) = com.streamplus.tv.backup.Backup.decode(text)
         if (restored == null) return error ?: "That backup couldn't be read."
-        for ((name, values) in restored.sections) {
+        applySections(restored.sections)
+        reloadAfterRestore("Backup restored from your phone")
+        refreshProfileState()
+        return null
+    }
+
+    private fun applySections(sections: Map<String, Map<String, Any>>) {
+        for ((name, values) in sections) {
             val edit = appContext.getSharedPreferences(name, 0).edit().clear()
             for ((key, value) in values) {
                 @Suppress("UNCHECKED_CAST")
@@ -189,6 +273,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             edit.commit()
         }
+    }
+
+    /** Re-reads everything saved and loads fresh data, so nothing from the previous setup stays on screen. */
+    private fun reloadAfterRestore(message: String) {
+        lastMerged = emptyList()
         val lib = com.streamplus.tv.library.Library.decode(
             appContext.getSharedPreferences(LIBRARY_PREFS, 0).getString(LIBRARY_KEY, "").orEmpty(),
         )
@@ -198,11 +287,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 library = lib.list,
                 watched = lib.watched.toSet(),
                 history = WatchHistory.decode(appContext.getSharedPreferences(HISTORY_PREFS, 0).getString(HISTORY_KEY, "").orEmpty()),
-                pairMessage = "Backup restored from your phone",
+                pairMessage = message,
+                channels = emptyList(),
+                epg = null,
+                matches = emptyMap(),
             )
         }
         viewModelScope.launch { refreshAll() }
-        return null
     }
 
     override fun onCleared() {

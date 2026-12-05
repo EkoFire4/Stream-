@@ -27,7 +27,8 @@ object Backup {
     const val MAX_BYTES = 4 * 1024 * 1024
 
     /** The preference files that make up "my setup". Anything else in a file is ignored on restore. */
-    val SECTIONS = listOf("stream_plus", "library", "watch_history")
+    val PROFILE_SECTIONS = listOf("stream_plus", "library", "watch_history")
+    val SECTIONS = PROFILE_SECTIONS + "profiles"
 
     private val json = Json { ignoreUnknownKeys = true }
 
