@@ -21,6 +21,8 @@ data class AddonCatalog(
     val name: String,
     val extraName: String? = null,
     val extraValue: String? = null,
+    /** Genres the addon lets this catalogue be filtered by, when it offers any. */
+    val genres: List<String> = emptyList(),
 )
 
 data class AddonManifest(
@@ -52,6 +54,8 @@ data class AddonRow(
     val base: String = "",
     val catalog: AddonCatalog? = null,
     val hasMore: Boolean = false,
+    /** The genre this row is currently filtered to, or null for everything. */
+    val genre: String? = null,
 )
 
 data class Episode(val id: String, val season: Int, val number: Int, val title: String)
@@ -72,6 +76,10 @@ data class AddonStream(
 data class StreamResult(val streams: List<AddonStream>, val skipped: Int)
 
 object AddonUrls {
+    /** The same catalogue narrowed to one genre, or back to everything when [genre] is null. */
+    fun withGenre(c: AddonCatalog, genre: String?): AddonCatalog =
+        if (genre == null) c.copy(extraName = null, extraValue = null) else c.copy(extraName = "genre", extraValue = genre)
+
     private fun enc(v: String) = java.net.URLEncoder.encode(v, "UTF-8").replace("+", "%20")
 
     /** The address of one page of a catalogue. [skip] is how many titles to skip, 0 for the first page. */
@@ -156,6 +164,7 @@ class StremioClient(private val http: OkHttpClient) {
         }.orEmpty()
         val title = "${manifest.name}  ·  ${catalog.name}"
         return AddonRow(
+            genre = if (catalog.extraName == "genre") catalog.extraValue else null,
             title = title,
             items = items,
             key = "${manifest.base}|${catalog.type}|${catalog.id}|${catalog.extraValue.orEmpty()}",
@@ -230,7 +239,10 @@ object AddonCatalogs {
             val required = extras.filter { (it["isRequired"] as? JsonPrimitive)?.booleanOrNull == true }
             val legacyRequired = (c["extraRequired"] as? JsonArray).orEmpty().isNotEmpty()
             when {
-                required.isEmpty() && !legacyRequired -> listOf(AddonCatalog(type, id, name))
+                required.isEmpty() && !legacyRequired -> {
+                    val genres = extras.firstOrNull { it["name"].str() == "genre" }?.get("options").strings()
+                    listOf(AddonCatalog(type, id, name, genres = genres))
+                }
                 // One required choice with a list of options: one row per option. Search style catalogues have no options and stay out.
                 required.size == 1 && (required[0]["options"] as? JsonArray).orEmpty().isNotEmpty() -> {
                     val extraName = required[0]["name"].str() ?: return@flatMap emptyList()

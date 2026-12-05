@@ -52,6 +52,7 @@ fun CinemaScreen(
     onOpenTitle: (Title) -> Unit = {},
     onOpenAddonItem: (AddonItem) -> Unit = {},
     onLoadMore: (AddonRow) -> Unit = {},
+    onGenre: (AddonRow, String?) -> Unit = { _, _ -> },
 ) {
     // Every catalogue from the person's addons is shown as it comes, whatever kind of title it holds.
     val rows = remember(state.addonRows) { state.addonRows.filter { it.items.isNotEmpty() } }
@@ -92,11 +93,11 @@ fun CinemaScreen(
                         Text("Add a TMDB key in Settings for trending lists and automatic trailers.", color = Palette.TextSecondary, fontSize = 15.sp)
                     }
                 }
-                addonCatalogueRows(rows, onOpenAddonItem, onLoadMore)
+                addonCatalogueRows(rows, onOpenAddonItem, onLoadMore, onGenre)
             }
         }
     } else {
-        CinemaContent(state, trailerFor, onOpenTitle, rows, onOpenAddonItem, onLoadMore)
+        CinemaContent(state, trailerFor, onOpenTitle, rows, onOpenAddonItem, onLoadMore, onGenre)
     }
 }
 
@@ -105,9 +106,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.addonCatalogueRows(
     rows: List<AddonRow>,
     onOpen: (AddonItem) -> Unit,
     onLoadMore: (AddonRow) -> Unit,
+    onGenre: (AddonRow, String?) -> Unit,
 ) {
     items(rows.size, key = { "catalogue-${rows[it].key}" }) { index ->
-        CatalogueRow(rows[index], onOpen, onLoadMore)
+        CatalogueRow(rows[index], onOpen, onLoadMore, onGenre)
     }
 }
 
@@ -119,6 +121,7 @@ private fun CinemaContent(
     catalogues: List<AddonRow>,
     onOpenAddonItem: (AddonItem) -> Unit,
     onLoadMore: (AddonRow) -> Unit,
+    onGenre: (AddonRow, String?) -> Unit,
 ) {
     val tabs = listOf(
         "Trending movies" to state.trendingMovies,
@@ -294,7 +297,7 @@ private fun CinemaContent(
             }
             if (catalogues.isNotEmpty()) {
                 item(key = "cataloguesPad") { Spacer(Modifier.height(4.dp)) }
-                addonCatalogueRows(catalogues, onOpenAddonItem, onLoadMore)
+                addonCatalogueRows(catalogues, onOpenAddonItem, onLoadMore, onGenre)
             }
             }
         }

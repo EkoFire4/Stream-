@@ -55,4 +55,18 @@ class AddonCataloguesTest {
         val spaced = AddonCatalog("movie", "top", "Top", "genre", "Film Noir")
         assertEquals("https://a/catalog/movie/top/genre=Film%20Noir.json", AddonUrls.catalog("https://a", spaced))
     }
+
+    @Test
+    fun optionalGenreOptionsAreKeptForFiltering() {
+        val json = """[{"type":"movie","id":"p","name":"Popular","extra":[{"name":"genre","options":["Action","Drama"]},{"name":"skip"}]}]"""
+        assertEquals(listOf("Action", "Drama"), parse(json)[0].genres)
+    }
+
+    @Test
+    fun genreFilterAndClearBuildTheRightAddress() {
+        val c = AddonCatalog("movie", "p", "Popular", genres = listOf("Action"))
+        val filtered = AddonUrls.withGenre(c, "Action")
+        assertEquals("https://a/catalog/movie/p/genre=Action.json", AddonUrls.catalog("https://a", filtered))
+        assertEquals("https://a/catalog/movie/p.json", AddonUrls.catalog("https://a", AddonUrls.withGenre(filtered, null)))
+    }
 }
