@@ -122,6 +122,7 @@ private fun CinemaContent(
             TrailerPlayer(
                 videoKey = key,
                 muted = !fullscreen,
+                onFailed = { trailer = null; showTrailer = false; fullscreen = false },
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer { alpha = trailerAlpha },
