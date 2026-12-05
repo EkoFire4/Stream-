@@ -62,6 +62,7 @@ fun LiveTvScreen(
     onOpenSettings: () -> Unit,
     onToggleFavorite: (Channel) -> Unit = {},
     onSettingsChange: (AppSettings) -> Unit = {},
+    requirePin: (() -> Unit) -> Unit = { it() },
     onRecord: (Channel, Programme) -> Unit = { _, _ -> },
     onPlayCatchup: (Channel, List<Channel>) -> Unit = { first, _ -> onPlay(first) },
 ) {
@@ -155,6 +156,12 @@ fun LiveTvScreen(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
+                        if (settings.parentalPinHash.isNotEmpty()) {
+                            val locked = group.name in settings.lockedGroups
+                            Pill(if (locked) "Unlock" else "Lock", onClick = {
+                                requirePin { onSettingsChange(settings.copy(lockedGroups = com.streamplus.tv.parental.Parental.toggle(settings.lockedGroups, group.name))) }
+                            })
+                        }
                         Pill(if (hidden) "Show" else "Hide", onClick = {
                             onSettingsChange(settings.copy(hiddenGroups = Groups.setHidden(settings.hiddenGroups, group.name, !hidden)))
                         })
