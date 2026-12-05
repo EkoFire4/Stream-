@@ -2,6 +2,7 @@ package com.streamplus.tv.ui
 
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -31,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -59,12 +61,14 @@ fun FocusCard(
 ) {
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (focused) focusScale else 1f, tween(160), label = "focusScale")
+    val glow by animateDpAsState(if (focused) 22.dp else 0.dp, tween(200), label = "focusGlow")
     Box(
         modifier = modifier
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
+            .shadow(glow, shape, clip = false, ambientColor = Palette.Gold, spotColor = Palette.Gold)
             .clip(shape)
             .background(if (focused) focusedContainer else container)
             .border(
@@ -191,11 +195,19 @@ fun FocusRow(
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        color = Palette.TextPrimary,
-        fontSize = 20.sp,
-        fontWeight = FontWeight.SemiBold,
-        modifier = modifier,
-    )
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .size(width = 4.dp, height = 20.dp)
+                .background(Palette.Gold, RoundedCornerShape(2.dp))
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = text,
+            color = Palette.TextPrimary,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.3.sp,
+        )
+    }
 }
