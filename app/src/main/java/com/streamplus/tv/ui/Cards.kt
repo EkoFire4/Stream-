@@ -207,8 +207,10 @@ internal fun ChannelTile(
     now: Programme?,
     nowMs: Long,
     onClick: () -> Unit,
+    favorite: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
 ) {
-    FocusCard(onClick = onClick, modifier = Modifier.width(196.dp)) {
+    FocusCard(onClick = onClick, onLongClick = onLongClick, modifier = Modifier.width(196.dp)) {
         Column {
             Box(
                 modifier = Modifier
@@ -231,6 +233,14 @@ internal fun ChannelTile(
                         color = Palette.Gold,
                         fontSize = 30.sp,
                         fontWeight = FontWeight.Bold,
+                    )
+                }
+                if (favorite) {
+                    Text(
+                        "\u2605",
+                        color = Palette.Gold,
+                        fontSize = 18.sp,
+                        modifier = Modifier.align(Alignment.TopEnd),
                     )
                 }
             }

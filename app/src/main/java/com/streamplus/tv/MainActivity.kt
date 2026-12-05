@@ -99,6 +99,7 @@ class MainActivity : ComponentActivity() {
                                     state = state,
                                     onPlay = { playing = it },
                                     onOpenSettings = openSettings,
+                                    onToggleFavorite = viewModel::toggleFavorite,
                                 )
                                 Screen.Sports -> SportsScreen(
                                     state = state,

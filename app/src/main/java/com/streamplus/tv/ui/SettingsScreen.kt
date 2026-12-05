@@ -45,6 +45,7 @@ fun SettingsScreen(
     var teams by remember(state.settings) { mutableStateOf(state.settings.favoriteTeams.joinToString(", ")) }
     var saved by remember { mutableStateOf(false) }
     var newAddon by remember { mutableStateOf("") }
+    var newPlaylist by remember { mutableStateOf("") }
     var addonMessage by remember { mutableStateOf<String?>(null) }
 
     fun withTeams(d: AppSettings): AppSettings =
@@ -99,6 +100,45 @@ fun SettingsScreen(
                         }
                     }
                 }
+            }
+        }
+
+        item(key = "playlists") {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                SectionTitle("More playlists")
+                Text(
+                    "Channels from every playlist are combined. Repeats of the same stream are dropped.",
+                    color = Palette.TextSecondary,
+                    fontSize = 15.sp,
+                )
+                draft.extraPlaylists.forEach { url ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            url,
+                            color = Palette.TextPrimary,
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Pill("Remove", onClick = { onSave(withTeams(draft.copy(extraPlaylists = draft.extraPlaylists - url))) })
+                    }
+                }
+                SettingsField("Add a playlist", "https://example.com/another.m3u", newPlaylist) { newPlaylist = it }
+                Pill(
+                    "Add playlist",
+                    onClick = {
+                        val url = newPlaylist.trim()
+                        if (url.isNotEmpty() && url !in draft.extraPlaylists) {
+                            onSave(withTeams(draft.copy(extraPlaylists = draft.extraPlaylists + url)))
+                        }
+                        newPlaylist = ""
+                    },
+                )
             }
         }
 

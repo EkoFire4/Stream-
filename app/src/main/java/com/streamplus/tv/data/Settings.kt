@@ -4,6 +4,8 @@ import android.content.Context
 
 data class AppSettings(
     val playlistUrl: String = "",
+    val extraPlaylists: List<String> = emptyList(),
+    val favoriteChannels: List<String> = emptyList(),
     val epgUrl: String = "",
     val tmdbKey: String = "",
     val leagues: Set<String> = setOf("PREMIER_LEAGUE", "NFL", "NBA"),
@@ -19,6 +21,8 @@ class SettingsStore(context: Context) {
         val defaults = AppSettings()
         return AppSettings(
             playlistUrl = prefs.getString("playlist_url", "").orEmpty(),
+            extraPlaylists = prefs.getString("extra_playlists", "").orEmpty().lines().filter { it.isNotBlank() },
+            favoriteChannels = prefs.getString("fav_channels", "").orEmpty().lines().filter { it.isNotBlank() },
             epgUrl = prefs.getString("epg_url", "").orEmpty(),
             tmdbKey = prefs.getString("tmdb_key", "").orEmpty(),
             leagues = prefs.getStringSet("leagues", null)?.toSet() ?: defaults.leagues,
@@ -34,6 +38,8 @@ class SettingsStore(context: Context) {
     fun save(settings: AppSettings) {
         prefs.edit()
             .putString("playlist_url", settings.playlistUrl.trim())
+            .putString("extra_playlists", settings.extraPlaylists.joinToString("\n"))
+            .putString("fav_channels", settings.favoriteChannels.joinToString("\n"))
             .putString("epg_url", settings.epgUrl.trim())
             .putString("tmdb_key", settings.tmdbKey.trim())
             .putStringSet("leagues", settings.leagues)

@@ -16,6 +16,7 @@ import com.streamplus.tv.epg.EpgIndex
 import com.streamplus.tv.epg.XmltvParser
 import com.streamplus.tv.iptv.Channel
 import com.streamplus.tv.iptv.M3uParser
+import com.streamplus.tv.iptv.Playlists
 import com.streamplus.tv.media.Title
 import com.streamplus.tv.pairing.PairingServer
 import fi.iki.elonen.NanoHTTPD
@@ -129,7 +130,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         store.save(new)
         _state.update { it.copy(settings = new) }
         if (new.leagues != old.leagues) loadGames()
-        if (new.playlistUrl != old.playlistUrl) loadChannels()
+        if (Playlists.urls(new.playlistUrl, new.extraPlaylists) != Playlists.urls(old.playlistUrl, old.extraPlaylists)) loadChannels()
         if (new.epgUrl != old.epgUrl) loadEpg()
         if (new.tmdbKey != old.tmdbKey) loadCinema()
         if (new.addons != old.addons) loadAddons()
@@ -252,34 +253,44 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun loadChannels() {
-        val url = _state.value.settings.playlistUrl
-        if (url.isBlank()) {
+        val settings = _state.value.settings
+        val urls = Playlists.urls(settings.playlistUrl, settings.extraPlaylists)
+        if (urls.isEmpty()) {
             _state.update { it.copy(channels = emptyList(), message = null) }
             recomputeMatches()
             return
         }
         viewModelScope.launch {
-            val result = runCatching {
-                withContext(Dispatchers.IO) {
-                    http.newCall(Request.Builder().url(url).build()).execute().use { response ->
-                        if (!response.isSuccessful) error("Playlist returned ${response.code}")
-                        M3uParser.parse(response.body?.string().orEmpty())
+            val results = urls.map { url ->
+                async(Dispatchers.IO) {
+                    runCatching {
+                        http.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                            if (!response.isSuccessful) error("Playlist returned ${response.code}")
+                            M3uParser.parse(response.body?.string().orEmpty())
+                        }
                     }
                 }
+            }.awaitAll()
+            val channels = Playlists.merge(results.mapNotNull { it.getOrNull() })
+            val failed = results.filter { it.isFailure }
+            val message = when {
+                failed.size == results.size ->
+                    "Couldn't load your playlist: ${failed.first().exceptionOrNull()?.message}"
+                failed.isNotEmpty() -> "Couldn't load ${failed.size} of ${results.size} playlists"
+                channels.isEmpty() -> "No channels found in that playlist"
+                else -> null
             }
             _state.update {
-                result.fold(
-                    onSuccess = { channels ->
-                        it.copy(
-                            channels = channels,
-                            message = if (channels.isEmpty()) "No channels found in that playlist" else null,
-                        )
-                    },
-                    onFailure = { e -> it.copy(message = "Couldn't load your playlist: ${e.message}") },
-                )
+                // When every playlist fails, keep what was on screen instead of blanking it.
+                it.copy(channels = if (failed.size == results.size) it.channels else channels, message = message)
             }
             recomputeMatches()
         }
+    }
+
+    fun toggleFavorite(channel: Channel) {
+        val current = _state.value.settings
+        saveSettings(current.copy(favoriteChannels = Playlists.toggle(current.favoriteChannels, channel.url)))
     }
 
     private fun loadEpg() {
