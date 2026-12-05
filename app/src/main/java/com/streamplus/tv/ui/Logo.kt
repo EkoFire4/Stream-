@@ -15,7 +15,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 
-/** The Stream+ mark: a gold badge with a play triangle and a plus. */
+/** The Sportiva mark: a gold badge with a play triangle and a plus. */
 @Composable
 fun LogoMark(size: Dp, modifier: Modifier = Modifier) {
     Canvas(modifier.size(size)) {

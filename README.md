@@ -1,6 +1,6 @@
-<p align="center"><img src="docs/banner-preview.png" alt="Stream+" width="480"></p>
+<p align="center"><img src="docs/banner-preview.png" alt="Sportiva" width="480"></p>
 
-# Stream+
+# Sportiva
 
 An Android TV app that brings live TV, sports and movies together.
 
@@ -10,7 +10,7 @@ An Android TV app that brings live TV, sports and movies together.
 - **Addons:** loads Stremio-compatible addons (catalogs, episodes, direct-link streams).
 - **Setup from your phone:** scan the QR code on the TV to enter playlist, guide, addon and plugin links with a real keyboard.
 
-Stream+ ships no channels or streams. You provide your own playlist and addons, and you're responsible for having the rights to what they point at.
+Sportiva ships no channels or streams. You provide your own playlist and addons, and you're responsible for having the rights to what they point at.
 
 ## Getting the APK
 
@@ -22,7 +22,7 @@ Every push to `main` builds a debug APK in GitHub Actions.
 
 ## Addons
 
-Paste an addon's link in Settings (or send it from your phone). Stream+ reads its manifest, shows its catalogs on the Addons screen, and asks every addon that offers streams for the title you open.
+Paste an addon's link in Settings (or send it from your phone). Sportiva reads its manifest, shows its catalogs on the Addons screen, and asks every addon that offers streams for the title you open.
 
 Only streams that come as a direct web link can play. Torrent streams and external-app links are skipped, and the app tells you how many.
 
