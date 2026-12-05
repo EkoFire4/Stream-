@@ -125,16 +125,18 @@ fun SpotlightBackdrop(
         }
         // After a short pause on the still picture, the trailer fades in over it.
         if (trailerKey != null) {
-            var show by remember(trailerKey) { mutableStateOf(false) }
+            var waited by remember(trailerKey) { mutableStateOf(false) }
+            var playing by remember(trailerKey) { mutableStateOf(false) }
             LaunchedEffect(trailerKey) {
-                show = false
+                waited = false
                 delay(SpotlightMotion.TRAILER_DELAY_MS)
-                show = true
+                waited = true
             }
-            val alpha by animateFloatAsState(if (show) 1f else 0f, tween(900), label = "trailerAlpha")
+            val alpha by animateFloatAsState(if (waited && playing) 1f else 0f, tween(900), label = "trailerAlpha")
             TrailerPlayer(
                 videoKey = trailerKey,
                 muted = true,
+                onPlaying = { playing = true },
                 onFailed = onTrailerFailed,
                 modifier = Modifier
                     .fillMaxWidth()

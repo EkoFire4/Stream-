@@ -43,7 +43,7 @@ import kotlinx.coroutines.delay
 fun CinemaScreen(
     isTv: Boolean,
     state: UiState,
-    trailerFor: suspend (Title) -> String?,
+    trailerFor: suspend (Title, Set<String>) -> String?,
     onOpenSettings: () -> Unit,
     onOpenTitle: (Title) -> Unit = {},
 ) {
@@ -76,7 +76,7 @@ fun CinemaScreen(
 private fun CinemaContent(
     isTv: Boolean,
     state: UiState,
-    trailerFor: suspend (Title) -> String?,
+    trailerFor: suspend (Title, Set<String>) -> String?,
     onOpenTitle: (Title) -> Unit,
 ) {
     val trending = if (isTv) state.trendingSeries else state.trendingMovies
@@ -87,14 +87,17 @@ private fun CinemaContent(
     val current = selected ?: list.firstOrNull()
     var trailer by remember { mutableStateOf<String?>(null) }
     var showTrailer by remember { mutableStateOf(false) }
+    var trailerPlaying by remember { mutableStateOf(false) }
+    var badVideos by remember(current?.id, isTv) { mutableStateOf(emptySet<String>()) }
     var fullscreen by remember { mutableStateOf(false) }
 
-    LaunchedEffect(current?.id, isTv) {
+    LaunchedEffect(current?.id, isTv, badVideos) {
         trailer = null
         showTrailer = false
+        trailerPlaying = false
         val title = current ?: return@LaunchedEffect
         delay(1200)
-        val key = trailerFor(title)
+        val key = trailerFor(title, badVideos)
         trailer = key
         if (key != null) {
             delay(2500)
@@ -103,7 +106,7 @@ private fun CinemaContent(
     }
     BackHandler(enabled = fullscreen) { fullscreen = false }
 
-    val trailerAlpha by animateFloatAsState(if (showTrailer) 1f else 0f, tween(900), label = "trailerAlpha")
+    val trailerAlpha by animateFloatAsState(if (showTrailer && trailerPlaying) 1f else 0f, tween(900), label = "trailerAlpha")
 
     Box(
         Modifier
@@ -122,7 +125,8 @@ private fun CinemaContent(
             TrailerPlayer(
                 videoKey = key,
                 muted = !fullscreen,
-                onFailed = { trailer = null; showTrailer = false; fullscreen = false },
+                onPlaying = { trailerPlaying = true },
+                onFailed = { badVideos = badVideos + key; trailer = null; showTrailer = false; trailerPlaying = false; fullscreen = false },
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer { alpha = trailerAlpha },

@@ -78,12 +78,17 @@ class TmdbClient(private val http: OkHttpClient, private val apiKey: String) {
         TmdbLogos.pick(get(path))
     }
 
-    suspend fun trailerKey(title: Title): String? = withContext(Dispatchers.IO) {
+    suspend fun trailerKey(title: Title): String? = trailerKeys(title).firstOrNull()
+
+    /** Every playable YouTube video for the title, best first: official trailers, trailers, then teasers. */
+    suspend fun trailerKeys(title: Title): List<String> = withContext(Dispatchers.IO) {
         val path = "${if (title.isTv) "tv" else "movie"}/${title.id}/videos"
-        val videos = json.decodeFromString<VideosDto>(get(path)).results.filter { it.site == "YouTube" }
-        (videos.firstOrNull { it.type == "Trailer" && it.official }
-            ?: videos.firstOrNull { it.type == "Trailer" }
-            ?: videos.firstOrNull { it.type == "Teaser" })?.key
+        val videos = json.decodeFromString<VideosDto>(get(path)).results.filter { it.site == "YouTube" && it.key.isNotBlank() }
+        (videos.filter { it.type == "Trailer" && it.official } +
+            videos.filter { it.type == "Trailer" } +
+            videos.filter { it.type == "Teaser" })
+            .map { it.key }
+            .distinct()
     }
 }
 

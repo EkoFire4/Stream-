@@ -157,6 +157,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenTitle = openTitle,
                                     trailerFor = viewModel::trailerFor,
                                     logoFor = viewModel::logoFor,
+                                    onRetryScores = viewModel::retryScores,
                                     onRefresh = viewModel::refreshAll,
                                     onOpenSettings = openSettings,
                                 )
@@ -211,6 +212,7 @@ class MainActivity : ComponentActivity() {
                                     onSave = viewModel::saveSettings,
                                     onAddAddon = viewModel::addAddon,
                                     checkXtream = viewModel::xtreamStatus,
+                                    onOpenRecordings = { screen = Screen.Recordings },
                                 )
                             }
                         }

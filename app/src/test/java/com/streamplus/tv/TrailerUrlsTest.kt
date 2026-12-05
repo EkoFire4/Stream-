@@ -13,3 +13,21 @@ class TrailerUrlsTest {
         assertTrue("mute=0" in TrailerUrls.embed("abc123", muted = false))
     }
 }
+
+class TrailerPageTest {
+    @Test
+    fun pageReportsPlayingAndFailureAndMutesWhenAsked() {
+        val html = TrailerUrls.page("abc123", muted = true)
+        assertTrue("videoId: 'abc123'" in html)
+        assertTrue("Bridge.playing()" in html && "Bridge.failed(" in html)
+        assertTrue("mute: 1" in html)
+        assertTrue("mute: 0" in TrailerUrls.page("abc123", muted = false))
+    }
+
+    @Test
+    fun oddKeysCannotBreakOutOfThePage() {
+        val html = TrailerUrls.page("a');alert(1);('", muted = true)
+        assertTrue("alert(1)" !in html.replace("alert1", ""))
+        assertTrue("videoId: 'aalert1'" in html)
+    }
+}
