@@ -12,6 +12,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.doubleOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -133,7 +134,12 @@ class EspnClient(private val http: OkHttpClient) {
     }
 
     private fun get(url: String): String =
-        http.newCall(Request.Builder().url(url).build()).execute().use { response ->
+        http.newCall(
+            Request.Builder().url(url)
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android TV) Sportiva")
+                .header("Accept", "application/json")
+                .build(),
+        ).execute().use { response ->
             if (!response.isSuccessful) error("ESPN returned ${response.code}")
             response.body?.string() ?: error("ESPN returned an empty response")
         }
@@ -142,7 +148,19 @@ class EspnClient(private val http: OkHttpClient) {
     suspend fun scoreboard(league: League, days: Int = 1): List<Game> = withContext(Dispatchers.IO) {
         val range = if (days > 1) "?dates=${dateRange(days)}" else ""
         val body = get("https://site.api.espn.com/apis/site/v2/sports/${league.sport}/${league.slug}/scoreboard$range")
-        json.decodeFromString<ScoreboardDto>(body).events.flatMap { it.toGames(league) }
+        parseScoreboard(body, league)
+    }
+
+    /**
+     * Reads each event on its own, so one odd event can't hide the whole league.
+     * Throws only when the response isn't a scoreboard at all.
+     */
+    internal fun parseScoreboard(body: String, league: League): List<Game> {
+        val root = json.parseToJsonElement(body) as? JsonObject ?: error("ESPN sent something unexpected")
+        val events = root["events"] as? JsonArray ?: return emptyList()
+        return events.flatMap { element ->
+            runCatching { json.decodeFromJsonElement<EventDto>(element).toGames(league) }.getOrDefault(emptyList())
+        }
     }
 
     /** Key events and team stats for one game, from ESPN's game summary. */

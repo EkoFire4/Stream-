@@ -9,10 +9,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,6 +39,8 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import com.streamplus.tv.UiState
+import com.streamplus.tv.addons.AddonItem
+import com.streamplus.tv.addons.AddonRow
 import com.streamplus.tv.media.Title
 import kotlinx.coroutines.delay
 
@@ -43,32 +48,78 @@ import kotlinx.coroutines.delay
 fun CinemaScreen(
     isTv: Boolean,
     state: UiState,
-    trailerFor: suspend (Title) -> String?,
+    trailerFor: suspend (Title, Set<String>) -> String?,
     onOpenSettings: () -> Unit,
     onOpenTitle: (Title) -> Unit = {},
+    onOpenAddonItem: (AddonItem) -> Unit = {},
 ) {
+    // Catalogues from the person's addons that hold this kind of title.
+    val type = if (isTv) "series" else "movie"
+    val rows = remember(state.addonRows, type) { state.addonRows.filter { row -> row.items.any { it.type == type } } }
     if (state.settings.tmdbKey.isBlank()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(48.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            Text(
-                if (isTv) "Series" else "Movies",
-                color = Palette.TextPrimary,
-                fontSize = 30.sp,
-                fontWeight = FontWeight.Bold,
-            )
-            PromptCard(
-                title = "Add your TMDB key",
-                body = "Movies and series use free data from The Movie Database, with trailers that play on their own. Add an API key in Settings, or send it from your phone.",
-                action = "Open settings",
-                onAction = onOpenSettings,
-            )
+        if (rows.isEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(48.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                Text(
+                    if (isTv) "Series" else "Movies",
+                    color = Palette.TextPrimary,
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                PromptCard(
+                    title = "Add a catalogue",
+                    body = "Movies and series come from catalogue addons (add one in Addons) and from The Movie Database. Add a TMDB key in Settings for trending lists and trailers that play on their own, or send it from your phone.",
+                    action = "Open settings",
+                    onAction = onOpenSettings,
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 48.dp, vertical = 32.dp),
+            ) {
+                item(key = "title") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            if (isTv) "Series" else "Movies",
+                            color = Palette.TextPrimary,
+                            fontSize = 30.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text("Add a TMDB key in Settings for trending lists and automatic trailers.", color = Palette.TextSecondary, fontSize = 15.sp)
+                    }
+                }
+                addonCatalogueRows(rows, type, onOpenAddonItem)
+            }
         }
     } else {
-        CinemaContent(isTv, state, trailerFor, onOpenTitle)
+        CinemaContent(isTv, state, trailerFor, onOpenTitle, rows, type, onOpenAddonItem)
+    }
+}
+
+/** One poster row per catalogue, showing only the titles of [type]. */
+private fun androidx.compose.foundation.lazy.LazyListScope.addonCatalogueRows(
+    rows: List<AddonRow>,
+    type: String,
+    onOpen: (AddonItem) -> Unit,
+) {
+    items(rows.size, key = { "catalogue-$it" }) { index ->
+        val row = rows[index]
+        val shown = row.items.filter { it.type == type }
+        Column {
+            Spacer(Modifier.height(12.dp))
+            SectionTitle(row.title)
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = PaddingValues(vertical = 16.dp, horizontal = 4.dp),
+            ) {
+                items(shown.size) { i -> PosterCard(shown[i]) { onOpen(shown[i]) } }
+            }
+        }
     }
 }
 
@@ -76,8 +127,11 @@ fun CinemaScreen(
 private fun CinemaContent(
     isTv: Boolean,
     state: UiState,
-    trailerFor: suspend (Title) -> String?,
+    trailerFor: suspend (Title, Set<String>) -> String?,
     onOpenTitle: (Title) -> Unit,
+    catalogues: List<AddonRow>,
+    catalogueType: String,
+    onOpenAddonItem: (AddonItem) -> Unit,
 ) {
     val trending = if (isTv) state.trendingSeries else state.trendingMovies
     val popular = if (isTv) state.popularSeries else state.popularMovies
@@ -87,14 +141,17 @@ private fun CinemaContent(
     val current = selected ?: list.firstOrNull()
     var trailer by remember { mutableStateOf<String?>(null) }
     var showTrailer by remember { mutableStateOf(false) }
+    var trailerPlaying by remember { mutableStateOf(false) }
+    var badVideos by remember(current?.id, isTv) { mutableStateOf(emptySet<String>()) }
     var fullscreen by remember { mutableStateOf(false) }
 
-    LaunchedEffect(current?.id, isTv) {
+    LaunchedEffect(current?.id, isTv, badVideos) {
         trailer = null
         showTrailer = false
+        trailerPlaying = false
         val title = current ?: return@LaunchedEffect
         delay(1200)
-        val key = trailerFor(title)
+        val key = trailerFor(title, badVideos)
         trailer = key
         if (key != null) {
             delay(2500)
@@ -103,7 +160,7 @@ private fun CinemaContent(
     }
     BackHandler(enabled = fullscreen) { fullscreen = false }
 
-    val trailerAlpha by animateFloatAsState(if (showTrailer) 1f else 0f, tween(900), label = "trailerAlpha")
+    val trailerAlpha by animateFloatAsState(if (showTrailer && trailerPlaying) 1f else 0f, tween(900), label = "trailerAlpha")
 
     Box(
         Modifier
@@ -122,7 +179,8 @@ private fun CinemaContent(
             TrailerPlayer(
                 videoKey = key,
                 muted = !fullscreen,
-                onFailed = { trailer = null; showTrailer = false; fullscreen = false },
+                onPlaying = { trailerPlaying = true },
+                onFailed = { badVideos = badVideos + key; trailer = null; showTrailer = false; trailerPlaying = false; fullscreen = false },
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer { alpha = trailerAlpha },
@@ -156,6 +214,9 @@ private fun CinemaContent(
                     )
             )
 
+            LazyColumn(Modifier.fillMaxSize()) {
+            item(key = "hero") {
+            Box(Modifier.fillParentMaxHeight(0.98f).fillMaxWidth()) {
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -236,6 +297,13 @@ private fun CinemaContent(
                         }
                     }
                 }
+            }
+            }
+            }
+            if (catalogues.isNotEmpty()) {
+                item(key = "cataloguesPad") { Spacer(Modifier.height(4.dp)) }
+                addonCatalogueRows(catalogues, catalogueType, onOpenAddonItem)
+            }
             }
         }
     }

@@ -59,7 +59,7 @@ internal fun SportsLiveTab(state: UiState, onPlayGame: (Game) -> Unit) {
                 }
             }
             state.hubLoading -> item { HubNote("Looking for live games…") }
-            else -> item { HubNote("Nothing is live right now. Check All events for what's coming up.") }
+            else -> item { HubNote(state.scoresError ?: "Nothing is live right now. Check All events for what's coming up.") }
         }
     }
 }
@@ -72,7 +72,7 @@ internal fun SportsEventsTab(state: UiState, onPlayGame: (Game) -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = hubPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item(key = "title") { SectionTitle("All events") }
         if (days.isEmpty()) {
-            item { HubNote(if (state.hubLoading) "Loading fixtures…" else "No fixtures found. Pull to refresh from Overview.") }
+            item { HubNote(if (state.hubLoading) "Loading fixtures…" else state.scoresError ?: "No fixtures found. Pull to refresh from Overview.") }
         }
         items(days.size, key = { "day-${days[it].label}-$it" }) { index ->
             val day = days[index]

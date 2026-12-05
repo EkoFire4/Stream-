@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.streamplus.tv.UiState
 import com.streamplus.tv.iptv.Channel
+import com.streamplus.tv.iptv.ChannelLanguage
+import com.streamplus.tv.sports.Match
 import com.streamplus.tv.sports.Game
 import com.streamplus.tv.sports.MatchDetail
 import com.streamplus.tv.sports.MatchEvent
@@ -94,12 +96,17 @@ fun MatchCentreScreen(
                         )
                     } else {
                         SectionTitle("Watch on your channels")
+                        Text(
+                            "English channels are listed first.",
+                            color = Palette.TextSecondary,
+                            fontSize = 13.sp,
+                        )
                         LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 14.dp, horizontal = 4.dp),
                         ) {
                             items(channels, key = { it.channel.url }) { match ->
-                                Pill(match.channel.name, onClick = { onPlay(match.channel) }, primary = true)
+                                ChannelOption(match, onClick = { onPlay(match.channel) })
                             }
                         }
                     }
@@ -272,5 +279,44 @@ private fun StatRow(stat: MatchStat) {
             }
         }
         Text(stat.away, color = Palette.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End, modifier = Modifier.width(72.dp))
+    }
+}
+
+/** One channel that may be showing the game: its name, language, how sure we are, and what the guide says it is airing. */
+@Composable
+private fun ChannelOption(match: Match, onClick: () -> Unit) {
+    val language = ChannelLanguage.label(ChannelLanguage.rank(match.channel))
+    val clock = remember(match.programme) {
+        match.programme?.let { p ->
+            val f = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+            "${f.format(java.util.Date(p.start))} - ${f.format(java.util.Date(p.stop))}"
+        }
+    }
+    FocusCard(
+        onClick = onClick,
+        modifier = Modifier.width(300.dp).height(124.dp),
+        shape = RoundedCornerShape(14.dp),
+    ) {
+        Column(
+            Modifier.fillMaxSize().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Text(match.channel.name, color = Palette.TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                listOfNotNull(match.label, language).joinToString("  ·  "),
+                color = Palette.Gold,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+            )
+            val showing = match.programme?.title
+            Text(
+                if (showing != null) "Showing: $showing" else "Carries ${match.game.title} (by broadcaster)",
+                color = Palette.TextSecondary,
+                fontSize = 13.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (clock != null) Text(clock, color = Palette.TextSecondary, fontSize = 12.sp)
+        }
     }
 }

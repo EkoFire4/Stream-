@@ -91,12 +91,13 @@ fun Sidebar(
             LogoMark(44.dp)
             if (expanded) {
                 Row {
-                    Text("Stream", color = Palette.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text("+", color = Palette.Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text("Sportiva", color = Palette.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(".", color = Palette.Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
-        Screen.values().forEach { screen ->
+        // Recordings is reached from Settings, so it has no entry of its own here.
+        Screen.values().filter { it != Screen.Recordings }.forEach { screen ->
             NavItem(
                 screen = screen,
                 selected = screen == selected,

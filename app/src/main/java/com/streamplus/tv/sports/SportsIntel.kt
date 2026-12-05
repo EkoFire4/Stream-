@@ -3,6 +3,7 @@ package com.streamplus.tv.sports
 import com.streamplus.tv.epg.EpgIndex
 import com.streamplus.tv.epg.Programme
 import com.streamplus.tv.iptv.Channel
+import com.streamplus.tv.iptv.ChannelLanguage
 import com.streamplus.tv.iptv.StreamHealth
 
 data class Match(
@@ -86,7 +87,16 @@ object SportsIntel {
                     }
             }
         }
-        return result.values.sortedByDescending { it.confidence }.take(6)
+        // Real matches first; within those, English channels ahead of the rest, then by score.
+        return result.values
+            .sortedWith(
+                compareBy<Match>(
+                    { if (it.confidence >= 40) 0 else 1 },
+                    { ChannelLanguage.rank(it.channel) },
+                    { -it.confidence },
+                ),
+            )
+            .take(10)
     }
 
     /**

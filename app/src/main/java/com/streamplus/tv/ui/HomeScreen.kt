@@ -52,8 +52,9 @@ fun HomeScreen(
     onDismissHistory: (String) -> Unit = {},
     onOpenGuide: () -> Unit = {},
     onOpenTitle: (com.streamplus.tv.media.Title) -> Unit = {},
-    trailerFor: suspend (com.streamplus.tv.media.Title) -> String? = { null },
+    trailerFor: suspend (com.streamplus.tv.media.Title, Set<String>) -> String? = { _, _ -> null },
     logoFor: suspend (com.streamplus.tv.media.Title) -> String? = { null },
+    onRetryScores: () -> Unit = {},
 ) {
     val favorites = state.settings.favoriteTeams
     val firstCard = remember { FocusRequester() }
@@ -87,14 +88,14 @@ fun HomeScreen(
     val reduceMotion = settings.reduceMotion
     val film = (slide as? Spotlight.Film)?.title
     // The trailer for the film on screen, if trailers are on and one exists and hasn't failed.
-    var failedTrailer by remember { mutableStateOf<Int?>(null) }
-    val trailerKey by produceState<String?>(null, film?.id, settings.spotlightTrailers, reduceMotion) {
+    var badVideos by remember(film?.id) { mutableStateOf(emptySet<String>()) }
+    val trailerKey by produceState<String?>(null, film?.id, settings.spotlightTrailers, reduceMotion, badVideos) {
         value = null
         if (film != null && SpotlightMotion.trailersEnabled(settings.spotlightTrailers, reduceMotion)) {
-            value = trailerFor(film)
+            value = trailerFor(film, badVideos)
         }
     }
-    val activeTrailer = trailerKey?.takeIf { film != null && failedTrailer != film.id }
+    val activeTrailer = trailerKey
 
     // Move to the next slide after its time; a slide with a trailer stays longer.
     LaunchedEffect(spotlights, slideIndex, activeTrailer != null) {
@@ -126,7 +127,7 @@ fun HomeScreen(
         slide = slide,
         trailerKey = activeTrailer,
         reduceMotion = reduceMotion,
-        onTrailerFailed = { failedTrailer = film?.id },
+        onTrailerFailed = { trailerKey?.let { bad -> badVideos = badVideos + bad } },
     )
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -207,6 +208,17 @@ fun HomeScreen(
                             )
                         }
                     }
+                }
+            }
+        }
+
+        if (settings.showLiveRow && homeGames.isEmpty() && state.scoresError != null) {
+            item(key = "scoresError") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Spacer(Modifier.height(20.dp))
+                    SectionTitle("Live and upcoming")
+                    Text(state.scoresError, color = Palette.TextSecondary, fontSize = 16.sp)
+                    Pill("Retry", onClick = onRetryScores)
                 }
             }
         }

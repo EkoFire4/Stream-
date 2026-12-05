@@ -157,6 +157,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenTitle = openTitle,
                                     trailerFor = viewModel::trailerFor,
                                     logoFor = viewModel::logoFor,
+                                    onRetryScores = viewModel::retryScores,
                                     onRefresh = viewModel::refreshAll,
                                     onOpenSettings = openSettings,
                                 )
@@ -193,6 +194,7 @@ class MainActivity : ComponentActivity() {
                                     trailerFor = viewModel::trailerFor,
                                     onOpenSettings = openSettings,
                                     onOpenTitle = openTitle,
+                                    onOpenAddonItem = { detail = it },
                                 )
                                 Screen.Series -> CinemaScreen(
                                     isTv = true,
@@ -200,6 +202,7 @@ class MainActivity : ComponentActivity() {
                                     trailerFor = viewModel::trailerFor,
                                     onOpenSettings = openSettings,
                                     onOpenTitle = openTitle,
+                                    onOpenAddonItem = { detail = it },
                                 )
                                 Screen.Addons -> AddonsScreen(
                                     state = state,
@@ -211,6 +214,7 @@ class MainActivity : ComponentActivity() {
                                     onSave = viewModel::saveSettings,
                                     onAddAddon = viewModel::addAddon,
                                     checkXtream = viewModel::xtreamStatus,
+                                    onOpenRecordings = { screen = Screen.Recordings },
                                 )
                             }
                         }
@@ -227,6 +231,10 @@ class MainActivity : ComponentActivity() {
                                 state = state,
                                 load = viewModel::matchDetail,
                                 onPlay = { channel ->
+                                    // The other channels showing this game become backups if this one drops.
+                                    playingAlternates = state.matches[game.key].orEmpty()
+                                        .map { it.channel }
+                                        .filter { it.url != channel.url }
                                     matchGame = null
                                     playing = channel
                                 },

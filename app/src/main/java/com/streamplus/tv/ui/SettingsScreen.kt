@@ -46,6 +46,7 @@ fun SettingsScreen(
     onSave: (AppSettings) -> Unit,
     onAddAddon: (String, (String) -> Unit) -> Unit,
     checkXtream: suspend (String) -> XtreamStatus? = { null },
+    onOpenRecordings: () -> Unit = {},
 ) {
     var draft by remember(state.settings) { mutableStateOf(state.settings) }
     var teams by remember(state.settings) { mutableStateOf(state.settings.favoriteTeams.joinToString(", ")) }
@@ -348,6 +349,9 @@ fun SettingsScreen(
                 ToggleRow("Home shows only my teams' games", draft.homeMyTeamsOnly) { draft = draft.copy(homeMyTeamsOnly = it) }
 
                 SettingsField("MDBList key (optional, shows IMDb and Rotten Tomatoes scores)", "Your mdblist.com API key", draft.mdblistKey) { draft = draft.copy(mdblistKey = it) }
+
+                SectionTitle("Recordings")
+                Pill("Open recordings", onClick = onOpenRecordings)
 
                 SectionTitle("Playlists")
                 ChoiceRow("Refresh playlists every", SettingsOptions.refreshHours, draft.refreshHours, { if (it == 0) "Off" else "$it h" }) { draft = draft.copy(refreshHours = it) }

@@ -75,6 +75,8 @@ data class UiState(
     val catchup: Map<String, CatchupInfo> = emptyMap(),
     val recordings: List<Recording> = emptyList(),
     val hubLoading: Boolean = false,
+    /** Set when no competition could be loaded at all, so the screens can say so and offer a retry. */
+    val scoresError: String? = null,
     val epg: EpgIndex? = null,
     val matches: Map<String, List<Match>> = emptyMap(),
     val standings: Map<League, List<StandingsGroup>> = emptyMap(),
@@ -202,14 +204,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _state.update { it.copy(hubLoading = true) }
             val gate = kotlinx.coroutines.sync.Semaphore(8)
-            val games = coroutineScope {
+            val results = coroutineScope {
                 League.values().map { league ->
-                    async {
-                        gate.withPermit { runCatching { espn.scoreboard(league, days = 7) }.getOrDefault(emptyList()) }
-                    }
-                }.awaitAll().flatten()
+                    async { gate.withPermit { runCatching { espn.scoreboard(league, days = 7) } } }
+                }.awaitAll()
             }
-            _state.update { it.copy(hubGames = games.distinctBy { g -> g.key }, hubLoading = false) }
+            val games = results.flatMap { it.getOrDefault(emptyList()) }
+            val allFailed = results.isNotEmpty() && results.all { it.isFailure }
+            _state.update {
+                it.copy(
+                    hubGames = games.distinctBy { g -> g.key },
+                    hubLoading = false,
+                    scoresError = if (allFailed) {
+                        "Couldn't load scores (${results.firstNotNullOfOrNull { r -> r.exceptionOrNull() }?.message ?: "no connection"})."
+                    } else {
+                        it.scoresError
+                    },
+                )
+            }
             recomputeMatches()
         }
     }
@@ -236,14 +248,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return result
     }
 
-    suspend fun trailerFor(title: Title): String? {
+    /** The best trailer for [title] that isn't in [skip] (videos that already failed to play). */
+    suspend fun trailerFor(title: Title, skip: Set<String> = emptySet()): String? {
         val cacheKey = "${title.isTv}-${title.id}"
-        trailerCache[cacheKey]?.let { return it.ifEmpty { null } }
-        val key = _state.value.settings.tmdbKey
-        if (key.isBlank()) return null
-        val result = runCatching { TmdbClient(http, key).trailerKey(title) }
-        if (result.isSuccess) trailerCache[cacheKey] = result.getOrNull().orEmpty()
-        return result.getOrNull()
+        val cached = trailerCache[cacheKey]
+        val keys = if (cached != null) {
+            cached.split(',').filter { it.isNotEmpty() }
+        } else {
+            val key = _state.value.settings.tmdbKey
+            if (key.isBlank()) return null
+            val result = runCatching { TmdbClient(http, key).trailerKeys(title) }
+            if (result.isSuccess) trailerCache[cacheKey] = result.getOrDefault(emptyList()).joinToString(",")
+            result.getOrDefault(emptyList())
+        }
+        return keys.firstOrNull { it !in skip }
     }
 
     /** A full address for the title's logo artwork, or null when there isn't one. */
@@ -292,7 +310,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val failed = loaded.count { it.isFailure }
             val rows = coroutineScope {
                 manifests.flatMap { m ->
-                    m.catalogs.take(6).map { c ->
+                    m.catalogs.take(10).map { c ->
                         async { runCatching { client.catalog(m, c) }.getOrNull() }
                     }
                 }.awaitAll().filterNotNull().filter { it.items.isNotEmpty() }
@@ -392,14 +410,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return StreamResult(streams = playable, skipped = all.count { it.url == null })
     }
 
-    private fun loadGames() {
+    private fun loadGames(retry: Boolean = true) {
         viewModelScope.launch {
             val selected = League.values().filter { it.name in _state.value.settings.leagues }
-            val games = coroutineScope {
+            // A few at a time: asking for dozens of competitions at once gets refused.
+            val gate = kotlinx.coroutines.sync.Semaphore(6)
+            val results = coroutineScope {
                 selected.map { league ->
-                    async { runCatching { espn.scoreboard(league) }.getOrDefault(emptyList()) }
-                }.awaitAll().flatten()
+                    async { gate.withPermit { runCatching { espn.scoreboard(league) } } }
+                }.awaitAll()
             }
+            val games = results.flatMap { it.getOrDefault(emptyList()) }
+            val allFailed = results.isNotEmpty() && results.all { it.isFailure }
             val sorted = games.distinctBy { it.key }.sortedBy { g ->
                 when (g.state) {
                     "in" -> 0
@@ -407,9 +429,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     else -> 2
                 }
             }
-            _state.update { it.copy(games = sorted) }
+            val error = if (allFailed) {
+                "Couldn't load scores (${results.firstNotNullOfOrNull { it.exceptionOrNull() }?.message ?: "no connection"})."
+            } else {
+                null
+            }
+            _state.update { it.copy(games = sorted, scoresError = error) }
             recomputeMatches()
+            if (allFailed && retry) {
+                delay(5_000)
+                loadGames(retry = false)
+            }
         }
+    }
+
+    /** Tries the scores again now, for the Retry button. */
+    fun retryScores() {
+        loadGames()
+        loadHub(force = true)
     }
 
     /** Asks the provider about a saved Xtream login. Null when it can't be reached or isn't an Xtream server. */
