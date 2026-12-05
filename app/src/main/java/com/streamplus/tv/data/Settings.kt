@@ -16,7 +16,32 @@ data class AppSettings(
     val favoriteTeams: List<String> = emptyList(),
     val addons: List<String> = emptyList(),
     val plugins: List<String> = emptyList(),
+    // Playback
+    val autoFailover: Boolean = true,
+    val stallSeconds: Int = 15,
+    val bufferSeconds: Int = 30,
+    // Home screen
+    val showLiveRow: Boolean = true,
+    val showOnYourChannels: Boolean = true,
+    val homeChannelRows: Int = 3,
+    // Sports
+    val hideSpoilers: Boolean = false,
+    val homeMyTeamsOnly: Boolean = false,
+    // Playlists
+    val refreshHours: Int = 0,
+    val hideDeadChannels: Boolean = false,
 )
+
+/** The values each choice-style setting offers, so the screen and the app agree. */
+object SettingsOptions {
+    val stallSeconds = listOf(8, 15, 30)
+    val bufferSeconds = listOf(15, 30, 60)
+    val homeChannelRows = listOf(0, 1, 2, 3, 4, 6)
+    val refreshHours = listOf(0, 6, 12, 24)
+
+    /** [value] if it is one of [options], otherwise the closest option. */
+    fun snap(value: Int, options: List<Int>): Int = options.minByOrNull { kotlin.math.abs(it - value) } ?: value
+}
 
 class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("stream_plus", Context.MODE_PRIVATE)
@@ -40,6 +65,16 @@ class SettingsStore(context: Context) {
                 .filter { it.isNotEmpty() },
             addons = prefs.getString("addons", "").orEmpty().lines().filter { it.isNotBlank() },
             plugins = prefs.getString("plugins", "").orEmpty().lines().filter { it.isNotBlank() },
+            autoFailover = prefs.getBoolean("auto_failover", defaults.autoFailover),
+            stallSeconds = SettingsOptions.snap(prefs.getInt("stall_seconds", defaults.stallSeconds), SettingsOptions.stallSeconds),
+            bufferSeconds = SettingsOptions.snap(prefs.getInt("buffer_seconds", defaults.bufferSeconds), SettingsOptions.bufferSeconds),
+            showLiveRow = prefs.getBoolean("show_live_row", defaults.showLiveRow),
+            showOnYourChannels = prefs.getBoolean("show_on_channels", defaults.showOnYourChannels),
+            homeChannelRows = SettingsOptions.snap(prefs.getInt("home_channel_rows", defaults.homeChannelRows), SettingsOptions.homeChannelRows),
+            hideSpoilers = prefs.getBoolean("hide_spoilers", defaults.hideSpoilers),
+            homeMyTeamsOnly = prefs.getBoolean("home_my_teams", defaults.homeMyTeamsOnly),
+            refreshHours = SettingsOptions.snap(prefs.getInt("refresh_hours", defaults.refreshHours), SettingsOptions.refreshHours),
+            hideDeadChannels = prefs.getBoolean("hide_dead", defaults.hideDeadChannels),
         )
     }
 
@@ -58,6 +93,16 @@ class SettingsStore(context: Context) {
             .putString("teams", settings.favoriteTeams.joinToString(","))
             .putString("addons", settings.addons.joinToString("\n"))
             .putString("plugins", settings.plugins.joinToString("\n"))
+            .putBoolean("auto_failover", settings.autoFailover)
+            .putInt("stall_seconds", settings.stallSeconds)
+            .putInt("buffer_seconds", settings.bufferSeconds)
+            .putBoolean("show_live_row", settings.showLiveRow)
+            .putBoolean("show_on_channels", settings.showOnYourChannels)
+            .putInt("home_channel_rows", settings.homeChannelRows)
+            .putBoolean("hide_spoilers", settings.hideSpoilers)
+            .putBoolean("home_my_teams", settings.homeMyTeamsOnly)
+            .putInt("refresh_hours", settings.refreshHours)
+            .putBoolean("hide_dead", settings.hideDeadChannels)
             .apply()
     }
 }

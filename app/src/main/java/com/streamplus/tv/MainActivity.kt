@@ -36,6 +36,7 @@ import com.streamplus.tv.ui.CinemaScreen
 import com.streamplus.tv.ui.GuideScreen
 import com.streamplus.tv.ui.HomeScreen
 import com.streamplus.tv.ui.LiveTvScreen
+import com.streamplus.tv.ui.LocalHideSpoilers
 import com.streamplus.tv.ui.LocalOpenMatch
 import com.streamplus.tv.ui.MatchCentreScreen
 import com.streamplus.tv.ui.Palette
@@ -83,6 +84,9 @@ class MainActivity : ComponentActivity() {
                         candidates = candidates,
                         onLinkResult = viewModel::reportLink,
                         resolve = viewModel::resolveStream,
+                        autoFailover = state.settings.autoFailover,
+                        stallSeconds = state.settings.stallSeconds,
+                        bufferSeconds = state.settings.bufferSeconds,
                     )
                 } else if (item != null) {
                     AddonDetailScreen(
@@ -101,7 +105,10 @@ class MainActivity : ComponentActivity() {
                     val openSettings = { screen = Screen.Settings }
                     val openMatch: (Game) -> Unit = { matchGame = it }
 
-                    CompositionLocalProvider(LocalOpenMatch provides openMatch) {
+                    CompositionLocalProvider(
+                        LocalOpenMatch provides openMatch,
+                        LocalHideSpoilers provides state.settings.hideSpoilers,
+                    ) {
                     Box(
                         Modifier
                             .fillMaxSize()

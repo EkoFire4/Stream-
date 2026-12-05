@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.streamplus.tv.UiState
 import com.streamplus.tv.data.AppSettings
+import com.streamplus.tv.data.SettingsOptions
 import com.streamplus.tv.iptv.StalkerAccount
 import com.streamplus.tv.iptv.XtreamLogin
 import com.streamplus.tv.iptv.XtreamStatus
@@ -325,6 +326,28 @@ fun SettingsScreen(
             }
         }
 
+        item(key = "options") {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                SectionTitle("Playback")
+                ToggleRow("Switch to another link when a stream fails", draft.autoFailover) { draft = draft.copy(autoFailover = it) }
+                ChoiceRow("Give up on a stalled stream after", SettingsOptions.stallSeconds, draft.stallSeconds, { "$it s" }) { draft = draft.copy(stallSeconds = it) }
+                ChoiceRow("Buffer ahead", SettingsOptions.bufferSeconds, draft.bufferSeconds, { "$it s" }) { draft = draft.copy(bufferSeconds = it) }
+
+                SectionTitle("Home screen")
+                ToggleRow("Show the Live and upcoming row", draft.showLiveRow) { draft = draft.copy(showLiveRow = it) }
+                ToggleRow("Show Sports on your channels", draft.showOnYourChannels) { draft = draft.copy(showOnYourChannels = it) }
+                ChoiceRow("Channel rows on Home", SettingsOptions.homeChannelRows, draft.homeChannelRows, { if (it == 0) "None" else "$it" }) { draft = draft.copy(homeChannelRows = it) }
+
+                SectionTitle("Sports options")
+                ToggleRow("Hide scores on cards (no spoilers)", draft.hideSpoilers) { draft = draft.copy(hideSpoilers = it) }
+                ToggleRow("Home shows only my teams' games", draft.homeMyTeamsOnly) { draft = draft.copy(homeMyTeamsOnly = it) }
+
+                SectionTitle("Playlists")
+                ChoiceRow("Refresh playlists every", SettingsOptions.refreshHours, draft.refreshHours, { if (it == 0) "Off" else "$it h" }) { draft = draft.copy(refreshHours = it) }
+                ToggleRow("Hide channels that recently failed", draft.hideDeadChannels) { draft = draft.copy(hideDeadChannels = it) }
+            }
+        }
+
         item(key = "save") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Spacer(Modifier.height(4.dp))
@@ -368,6 +391,30 @@ internal fun SettingsField(label: String, hint: String, value: String, onChange:
                 cursorBrush = SolidColor(Palette.Gold),
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
+    }
+}
+
+@Composable
+internal fun ToggleRow(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = Palette.TextPrimary, fontSize = 16.sp, modifier = Modifier.weight(1f))
+        Pill(if (on) "On" else "Off", primary = on, onClick = { onChange(!on) })
+    }
+}
+
+@Composable
+internal fun <T> ChoiceRow(label: String, options: List<T>, selected: T, text: (T) -> String, onSelect: (T) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, color = Palette.TextPrimary, fontSize = 16.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            options.forEach { option ->
+                Pill(text(option), primary = option == selected, onClick = { onSelect(option) })
+            }
         }
     }
 }

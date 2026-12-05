@@ -175,6 +175,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             Playlists.urls(old.playlistUrl, old.extraPlaylists, old.xtreamLogins) ||
             new.stalkerPortals != old.stalkerPortals
         ) loadChannels()
+        if (new.hideDeadChannels != old.hideDeadChannels) loadChannels()
+        if (new.refreshHours != old.refreshHours) scheduleRefresh()
         if (new.epgUrl != old.epgUrl) loadEpg()
         if (new.tmdbKey != old.tmdbKey) loadCinema()
         if (new.addons != old.addons) loadAddons()
@@ -359,7 +361,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }.getOrNull()
     }
 
+    private var refreshJob: kotlinx.coroutines.Job? = null
+
+    /** Reloads playlists every [AppSettings.refreshHours] hours while the app is open. */
+    private fun scheduleRefresh() {
+        refreshJob?.cancel()
+        val hours = _state.value.settings.refreshHours
+        if (hours <= 0) return
+        refreshJob = viewModelScope.launch {
+            while (true) {
+                delay(hours * 3_600_000L)
+                loadChannels()
+            }
+        }
+    }
+
     private fun loadChannels() {
+        scheduleRefresh()
         val settings = _state.value.settings
         val urls = Playlists.urls(settings.playlistUrl, settings.extraPlaylists, settings.xtreamLogins)
         val accounts = settings.stalkerPortals.mapNotNull { StalkerAccount.parse(it) }
@@ -381,7 +399,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } + accounts.map { account ->
                 async(Dispatchers.IO) { runCatching { stalker.channels(account) } }
             }).awaitAll()
-            val channels = Playlists.merge(results.mapNotNull { it.getOrNull() })
+            val merged = Playlists.merge(results.mapNotNull { it.getOrNull() })
+            val now = System.currentTimeMillis()
+            val channels = if (settings.hideDeadChannels) {
+                merged.filter { streamHealth.status(it.url, now) != StreamHealth.Status.Bad }
+            } else {
+                merged
+            }
             val failed = results.filter { it.isFailure }
             val message = when {
                 failed.size == results.size ->

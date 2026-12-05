@@ -32,6 +32,9 @@ import com.streamplus.tv.iptv.Channel
 import com.streamplus.tv.sports.Game
 import com.streamplus.tv.sports.Match
 
+/** True when the user wants scores hidden on cards. */
+val LocalHideSpoilers = androidx.compose.runtime.compositionLocalOf { false }
+
 @Composable
 internal fun HeroGame(game: Game?, onTv: Boolean) {
     val shape = RoundedCornerShape(28.dp)
@@ -96,7 +99,7 @@ internal fun HeroGame(game: Game?, onTv: Boolean) {
                         Text(game.kickoff.ifBlank { "Soon" }, color = Palette.TextPrimary, fontSize = 40.sp, fontWeight = FontWeight.Bold)
                     } else {
                         Text(
-                            "${game.awayScore ?: "0"}  -  ${game.homeScore ?: "0"}",
+                            if (LocalHideSpoilers.current) "-  -  -" else "${game.awayScore ?: "0"}  -  ${game.homeScore ?: "0"}",
                             color = Palette.TextPrimary,
                             fontSize = 56.sp,
                             fontWeight = FontWeight.Bold,
@@ -165,8 +168,9 @@ internal fun GameCard(
                     )
                 }
             }
-            TeamRow(game.away, game.awayLogo, game.awayScore.takeIf { game.state != "pre" })
-            TeamRow(game.home, game.homeLogo, game.homeScore.takeIf { game.state != "pre" })
+            val hide = LocalHideSpoilers.current
+            TeamRow(game.away, game.awayLogo, game.awayScore.takeIf { game.state != "pre" }?.let { if (hide) "-" else it })
+            TeamRow(game.home, game.homeLogo, game.homeScore.takeIf { game.state != "pre" }?.let { if (hide) "-" else it })
             val info = when {
                 onTv -> "Watch on your channels"
                 game.networks.isNotEmpty() -> game.networks.joinToString(", ")
