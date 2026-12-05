@@ -215,12 +215,14 @@ class MainActivity : ComponentActivity() {
                                     onOpenTitle = openTitle,
                                     onOpenAddonItem = { detail = it },
                                     onLoadMore = viewModel::loadMoreRow,
+                                    onGenre = viewModel::selectGenre,
                                 )
                                 Screen.Addons -> AddonsScreen(
                                     state = state,
                                     onOpen = { detail = it },
                                     onOpenSettings = openSettings,
                                     onLoadMore = viewModel::loadMoreRow,
+                                    onGenre = viewModel::selectGenre,
                                 )
                                 Screen.Settings -> SettingsScreen(
                                     state = state,

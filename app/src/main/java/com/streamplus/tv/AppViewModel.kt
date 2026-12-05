@@ -335,6 +335,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val loadingMore = java.util.Collections.synchronizedSet(HashSet<String>())
 
+    /** Shows one catalogue row filtered to [genre], or everything again when it is null. */
+    fun selectGenre(row: AddonRow, genre: String?) {
+        val catalog = row.catalog ?: return
+        val manifest = manifests.firstOrNull { it.base == row.base } ?: return
+        if (row.genre == genre) return
+        viewModelScope.launch {
+            val filtered = AddonUrls.withGenre(catalog, genre)
+            val page = runCatching { StremioClient(http).catalog(manifest, filtered) }.getOrNull() ?: return@launch
+            _state.update { st ->
+                st.copy(
+                    addonRows = st.addonRows.map { r ->
+                        if (r.key == row.key) r.copy(items = page.items, hasMore = page.hasMore, catalog = filtered, genre = genre) else r
+                    },
+                )
+            }
+        }
+    }
+
     /** Fetches the next page of one catalogue row and adds it to the end. Safe to call again while one is running. */
     fun loadMoreRow(row: AddonRow) {
         val catalog = row.catalog ?: return

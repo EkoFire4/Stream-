@@ -53,6 +53,7 @@ fun AddonsScreen(
     onOpen: (AddonItem) -> Unit,
     onOpenSettings: () -> Unit,
     onLoadMore: (AddonRow) -> Unit = {},
+    onGenre: (AddonRow, String?) -> Unit = { _, _ -> },
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -90,7 +91,7 @@ fun AddonsScreen(
                 )
             }
             else -> items(state.addonRows.size, key = { state.addonRows[it].key }) { index ->
-                CatalogueRow(state.addonRows[index], onOpen, onLoadMore)
+                CatalogueRow(state.addonRows[index], onOpen, onLoadMore, onGenre)
             }
         }
     }
@@ -98,10 +99,27 @@ fun AddonsScreen(
 
 /** One poster row. Reaching its end fetches the next page, so a catalogue isn't cut off at its first batch. */
 @Composable
-internal fun CatalogueRow(row: AddonRow, onOpen: (AddonItem) -> Unit, onLoadMore: (AddonRow) -> Unit) {
+internal fun CatalogueRow(
+    row: AddonRow,
+    onOpen: (AddonItem) -> Unit,
+    onLoadMore: (AddonRow) -> Unit,
+    onGenre: (AddonRow, String?) -> Unit = { _, _ -> },
+) {
     Column {
         Spacer(Modifier.height(12.dp))
         SectionTitle(row.title)
+        val genres = row.catalog?.genres.orEmpty()
+        if (genres.isNotEmpty()) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(top = 8.dp, start = 4.dp, end = 4.dp),
+            ) {
+                item(key = "all") { Pill("All", onClick = { onGenre(row, null) }, primary = row.genre == null) }
+                items(genres.size, key = { genres[it] }) { i ->
+                    Pill(genres[i], onClick = { onGenre(row, genres[i]) }, primary = row.genre == genres[i])
+                }
+            }
+        }
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding = PaddingValues(vertical = 16.dp, horizontal = 4.dp),
