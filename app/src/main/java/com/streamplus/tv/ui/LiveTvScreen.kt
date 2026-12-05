@@ -105,14 +105,15 @@ fun LiveTvScreen(
     }
     val favourites = remember(state.channels, favouriteKeys) { Playlists.favourites(state.channels, favouriteKeys) }
 
-    val rows: List<Channel> = remember(category, query, searching, groups, favourites, sportsNow, state.channels) {
-        when {
+    val rows: List<Channel> = remember(category, query, searching, groups, favourites, sportsNow, state.channels, settings.mergeDuplicates) {
+        val base = when {
             searching && query.isNotBlank() -> Groups.search(state.channels, query, limit = 200)
             category == FAVOURITES -> favourites
             category == SPORT_NOW -> sportsNow
             category == ALL -> groups.flatMap { it.channels }
             else -> groups.firstOrNull { it.name == category }?.channels.orEmpty()
         }
+        if (settings.mergeDuplicates && !searching) com.streamplus.tv.iptv.ChannelIntel.collapse(base) else base
     }
 
     Column(

@@ -695,7 +695,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun candidatesFor(channel: Channel): List<Channel> {
         val all = _state.value.channels
         if (all.none { it.url == channel.url }) return listOf(channel)
-        val options = listOf(channel) + ChannelLinks.alternatives(channel, all)
+        val options = com.streamplus.tv.iptv.ChannelIntel.bestFirst(listOf(channel) + ChannelLinks.alternatives(channel, all))
         return streamHealth.order(options, System.currentTimeMillis())
     }
 
