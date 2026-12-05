@@ -34,6 +34,7 @@ import com.streamplus.tv.ui.LiveTvScreen
 import com.streamplus.tv.ui.Palette
 import com.streamplus.tv.ui.PlayerScreen
 import com.streamplus.tv.ui.Screen
+import com.streamplus.tv.ui.SearchScreen
 import com.streamplus.tv.ui.SettingsScreen
 import com.streamplus.tv.ui.Sidebar
 import com.streamplus.tv.ui.SidebarCollapsedWidth
@@ -108,6 +109,12 @@ class MainActivity : ComponentActivity() {
                                     onOpenSettings = openSettings,
                                     onToggleFavorite = viewModel::toggleFavorite,
                                     onSettingsChange = viewModel::saveSettings,
+                                )
+                                Screen.Search -> SearchScreen(
+                                    state = state,
+                                    onPlay = { playing = it },
+                                    onPlayGame = playGame,
+                                    onOpen = { screen = it },
                                 )
                                 Screen.Guide -> GuideScreen(
                                     state = state,
