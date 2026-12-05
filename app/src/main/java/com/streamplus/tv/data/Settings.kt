@@ -6,6 +6,8 @@ data class AppSettings(
     val playlistUrl: String = "",
     val extraPlaylists: List<String> = emptyList(),
     val favoriteChannels: List<String> = emptyList(),
+    val hiddenGroups: List<String> = emptyList(),
+    val groupOrder: List<String> = emptyList(),
     val epgUrl: String = "",
     val tmdbKey: String = "",
     val leagues: Set<String> = setOf("PREMIER_LEAGUE", "NFL", "NBA"),
@@ -23,6 +25,8 @@ class SettingsStore(context: Context) {
             playlistUrl = prefs.getString("playlist_url", "").orEmpty(),
             extraPlaylists = prefs.getString("extra_playlists", "").orEmpty().lines().filter { it.isNotBlank() },
             favoriteChannels = prefs.getString("fav_channels", "").orEmpty().lines().filter { it.isNotBlank() },
+            hiddenGroups = prefs.getString("hidden_groups", "").orEmpty().lines().filter { it.isNotBlank() },
+            groupOrder = prefs.getString("group_order", "").orEmpty().lines().filter { it.isNotBlank() },
             epgUrl = prefs.getString("epg_url", "").orEmpty(),
             tmdbKey = prefs.getString("tmdb_key", "").orEmpty(),
             leagues = prefs.getStringSet("leagues", null)?.toSet() ?: defaults.leagues,
@@ -40,6 +44,8 @@ class SettingsStore(context: Context) {
             .putString("playlist_url", settings.playlistUrl.trim())
             .putString("extra_playlists", settings.extraPlaylists.joinToString("\n"))
             .putString("fav_channels", settings.favoriteChannels.joinToString("\n"))
+            .putString("hidden_groups", settings.hiddenGroups.joinToString("\n"))
+            .putString("group_order", settings.groupOrder.joinToString("\n"))
             .putString("epg_url", settings.epgUrl.trim())
             .putString("tmdb_key", settings.tmdbKey.trim())
             .putStringSet("leagues", settings.leagues)

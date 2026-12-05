@@ -107,6 +107,7 @@ class MainActivity : ComponentActivity() {
                                     onPlay = { playing = it },
                                     onOpenSettings = openSettings,
                                     onToggleFavorite = viewModel::toggleFavorite,
+                                    onSettingsChange = viewModel::saveSettings,
                                 )
                                 Screen.Guide -> GuideScreen(
                                     state = state,
