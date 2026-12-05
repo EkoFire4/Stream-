@@ -3,12 +3,22 @@ package com.streamplus.tv.sports
 import com.streamplus.tv.epg.EpgIndex
 import com.streamplus.tv.epg.Programme
 import com.streamplus.tv.iptv.Channel
+import com.streamplus.tv.iptv.StreamHealth
 
 data class Match(
     val game: Game,
     val channel: Channel,
     val programme: Programme?,
-)
+    /** 0 to 100: how sure we are that this channel is showing the game. */
+    val confidence: Int = 0,
+) {
+    val label: String
+        get() = when {
+            confidence >= 70 -> "Best match"
+            confidence >= 40 -> "Likely"
+            else -> "Possible"
+        }
+}
 
 /**
  * Connects ESPN fixtures to the channels in your playlist. It first looks for
@@ -36,6 +46,7 @@ object SportsIntel {
         epg: EpgIndex?,
         byEpg: Map<String, List<Channel>>,
         now: Long,
+        health: StreamHealth? = null,
     ): List<Match> {
         if (game.state == "post") return emptyList()
         val result = LinkedHashMap<String, Match>()
@@ -51,7 +62,11 @@ object SportsIntel {
                 for (p in list) {
                     if (p.stop < from || p.start > to) continue
                     if (homeKeys.any { p.text.contains(it) } && awayKeys.any { p.text.contains(it) }) {
-                        matched.forEach { c -> if (!result.containsKey(c.url)) result[c.url] = Match(game, c, p) }
+                        matched.forEach { c ->
+                            if (!result.containsKey(c.url)) {
+                                result[c.url] = Match(game, c, p, confidence(game, c, p, health, now))
+                            }
+                        }
                         break
                     }
                 }
@@ -64,10 +79,70 @@ object SportsIntel {
                 if (needle.length < 3) continue
                 channels
                     .filter { EpgIndex.normalize(it.name).contains(needle) }
-                    .take(3)
-                    .forEach { c -> if (!result.containsKey(c.url)) result[c.url] = Match(game, c, null) }
+                    .forEach { c ->
+                        if (!result.containsKey(c.url)) {
+                            result[c.url] = Match(game, c, null, confidence(game, c, null, health, now))
+                        }
+                    }
             }
         }
-        return result.values.take(6)
+        return result.values.sortedByDescending { it.confidence }.take(6)
+    }
+
+    /**
+     * Scores a channel for a game from 0 to 100. A guide listing naming both
+     * teams around now is the strongest sign, a channel named after the
+     * broadcaster is weaker. A link that has worked lately gets a boost, one
+     * that just failed is marked down, and HD or 4K breaks ties.
+     */
+    fun confidence(
+        game: Game,
+        channel: Channel,
+        programme: Programme?,
+        health: StreamHealth?,
+        now: Long,
+    ): Int {
+        var score = 0
+        if (programme != null) {
+            val home = keys(game.home).any { programme.text.contains(it) }
+            val away = keys(game.away).any { programme.text.contains(it) }
+            score += when {
+                home && away -> 60
+                home || away -> 25
+                else -> 0
+            }
+            if (now in programme.start..programme.stop) score += 10
+        } else {
+            score += game.networks.maxOfOrNull { networkScore(it, channel.name) } ?: 0
+        }
+        score += qualityBonus(channel.name)
+        score += when (health?.status(channel.url, now)) {
+            StreamHealth.Status.Good -> 20
+            StreamHealth.Status.Bad -> -30
+            else -> 0
+        }
+        return score.coerceIn(0, 100)
+    }
+
+    private fun networkScore(network: String, channelName: String): Int {
+        val needle = EpgIndex.normalize(network)
+        if (needle.length < 3) return 0
+        val name = EpgIndex.normalize(channelName)
+        return when {
+            name == needle -> 40
+            name.contains(needle) -> 25
+            else -> 0
+        }
+    }
+
+    private fun qualityBonus(name: String): Int {
+        val words = name.lowercase().split(Regex("[^a-z0-9]+")).toSet()
+        return when {
+            "4k" in words || "uhd" in words -> 8
+            "fhd" in words || "1080" in words || "1080p" in words -> 6
+            "hd" in words -> 5
+            "sd" in words -> -5
+            else -> 0
+        }
     }
 }

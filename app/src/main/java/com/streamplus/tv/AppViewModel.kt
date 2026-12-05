@@ -92,7 +92,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val espn = EspnClient(http)
     private val trailerCache = ConcurrentHashMap<String, String>()
     private val matchCache = ConcurrentHashMap<String, MatchDetail>()
-    private val streamHealth = StreamHealth()
+    private val streamHealth = StreamHealth().also { health ->
+        runCatching {
+            health.restore(app.getSharedPreferences(HEALTH_PREFS, 0).getString(HEALTH_KEY, "").orEmpty())
+        }
+    }
     private val stalker = StalkerClient(http)
     private val recorder = Recorder(http)
     private val recordingStore = RecordingStore(app)
@@ -486,6 +490,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun reportLink(channel: Channel, worked: Boolean) {
         val now = System.currentTimeMillis()
         if (worked) streamHealth.recordSuccess(channel.url, now) else streamHealth.recordFailure(channel.url, now)
+        getApplication<Application>().getSharedPreferences(HEALTH_PREFS, 0)
+            .edit().putString(HEALTH_KEY, streamHealth.export()).apply()
+        recomputeMatches()
     }
 
     fun toggleFavorite(channel: Channel) {
@@ -580,9 +587,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val now = System.currentTimeMillis()
             val matches = (s.games + s.hubGames).distinctBy { it.key }
                 .filter { it.state != "post" }
-                .associate { it.key to SportsIntel.matchGame(it, s.channels, epg, byEpg, now) }
+                .associate { it.key to SportsIntel.matchGame(it, s.channels, epg, byEpg, now, streamHealth) }
                 .filterValues { it.isNotEmpty() }
             _state.update { it.copy(matches = matches) }
         }
     }
 }
+
+private const val HEALTH_PREFS = "stream_health"
+private const val HEALTH_KEY = "data"
