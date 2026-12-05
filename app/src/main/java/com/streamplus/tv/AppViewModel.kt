@@ -156,6 +156,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         server?.stop()
+        networkWatcher.stop()
     }
 
     private var networkJob: Job? = null
