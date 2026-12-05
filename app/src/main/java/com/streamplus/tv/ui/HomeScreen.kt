@@ -1,5 +1,7 @@
 package com.streamplus.tv.ui
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -105,13 +107,18 @@ fun HomeScreen(
             }
         }
         item(key = "hero") {
-            val game = (slide as? Spotlight.Match)?.game
-            SpotlightInfo(
-                slide = slide,
-                onTv = game != null && state.matches[game.key].orEmpty().isNotEmpty(),
-                onWatch = { game?.let(onPlayGame) },
-                modifier = Modifier.height(230.dp).padding(top = 24.dp),
-            )
+            Column {
+                Crossfade(targetState = slide, animationSpec = tween(600), label = "spotlightInfo") { s ->
+                    val game = (s as? Spotlight.Match)?.game
+                    SpotlightInfo(
+                        slide = s,
+                        onTv = game != null && state.matches[game.key].orEmpty().isNotEmpty(),
+                        onWatch = { game?.let(onPlayGame) },
+                        modifier = Modifier.height(230.dp).padding(top = 24.dp),
+                    )
+                }
+                if (spotlights.size > 1) SlideDots(spotlights.size, slideIndex, Modifier.padding(top = 4.dp))
+            }
         }
 
         if (state.games.isNotEmpty()) {

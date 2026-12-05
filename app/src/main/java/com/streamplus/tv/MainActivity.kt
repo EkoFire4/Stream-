@@ -42,6 +42,7 @@ import com.streamplus.tv.ui.SearchScreen
 import com.streamplus.tv.ui.SettingsScreen
 import com.streamplus.tv.ui.Sidebar
 import com.streamplus.tv.ui.SidebarCollapsedWidth
+import com.streamplus.tv.ui.SplashScreen
 import com.streamplus.tv.ui.SportsScreen
 
 class MainActivity : ComponentActivity() {
@@ -56,11 +57,14 @@ class MainActivity : ComponentActivity() {
                 var detail by remember { mutableStateOf<AddonItem?>(null) }
                 var screen by rememberSaveable { mutableStateOf(Screen.Home) }
                 var matchGame by remember { mutableStateOf<Game?>(null) }
+                var splashDone by rememberSaveable { mutableStateOf(false) }
                 val sidebarFocus = remember { FocusRequester() }
 
                 val channel = playing
                 val item = detail
-                if (channel != null) {
+                if (!splashDone) {
+                    SplashScreen(onFinished = { splashDone = true })
+                } else if (channel != null) {
                     val candidates = remember(channel.url) { viewModel.candidatesFor(channel) }
                     PlayerScreen(
                         channel = channel,
