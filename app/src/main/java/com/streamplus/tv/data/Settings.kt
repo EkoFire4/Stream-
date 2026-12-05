@@ -55,6 +55,11 @@ data class AppSettings(
     val pictureInPicture: Boolean = true,
     val backgroundAudio: Boolean = false,
     val probeFirst: Boolean = true,
+    val traktClientId: String = "",
+    val traktClientSecret: String = "",
+    val traktAccess: String = "",
+    val traktRefresh: String = "",
+    val traktExpiresAt: Long = 0L,
     val cardSize: String = "standard",
     val cardShape: String = "rounded",
     val cardTitles: Boolean = true,
@@ -149,6 +154,11 @@ class SettingsStore(context: Context) {
             pictureInPicture = prefs.getBoolean("pip", defaults.pictureInPicture),
             backgroundAudio = prefs.getBoolean("background_audio", defaults.backgroundAudio),
             probeFirst = prefs.getBoolean("probe_first", defaults.probeFirst),
+            traktClientId = prefs.getString("trakt_id", "").orEmpty(),
+            traktClientSecret = prefs.getString("trakt_secret", "").orEmpty(),
+            traktAccess = prefs.getString("trakt_access", "").orEmpty(),
+            traktRefresh = prefs.getString("trakt_refresh", "").orEmpty(),
+            traktExpiresAt = prefs.getLong("trakt_expires", 0L),
             cardSize = prefs.getString("card_size", defaults.cardSize).orEmpty().ifBlank { defaults.cardSize },
             cardShape = prefs.getString("card_shape", defaults.cardShape).orEmpty().ifBlank { defaults.cardShape },
             cardTitles = prefs.getBoolean("card_titles", defaults.cardTitles),
@@ -207,6 +217,11 @@ class SettingsStore(context: Context) {
             .putBoolean("pip", settings.pictureInPicture)
             .putBoolean("background_audio", settings.backgroundAudio)
             .putBoolean("probe_first", settings.probeFirst)
+            .putString("trakt_id", settings.traktClientId)
+            .putString("trakt_secret", settings.traktClientSecret)
+            .putString("trakt_access", settings.traktAccess)
+            .putString("trakt_refresh", settings.traktRefresh)
+            .putLong("trakt_expires", settings.traktExpiresAt)
             .putString("card_size", settings.cardSize)
             .putString("card_shape", settings.cardShape)
             .putBoolean("card_titles", settings.cardTitles)

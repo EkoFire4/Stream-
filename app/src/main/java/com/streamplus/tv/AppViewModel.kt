@@ -101,6 +101,7 @@ data class UiState(
     val probeResults: List<com.streamplus.tv.iptv.ProbeResult> = emptyList(),
     val probing: Boolean = false,
     val recommendations: List<com.streamplus.tv.recommend.RecRow> = emptyList(),
+    val traktStatus: String = "",
     val profiles: List<com.streamplus.tv.profiles.Profile> = emptyList(),
     val activeProfile: String = "",
 )
@@ -358,6 +359,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         loadCinema()
         refreshRecommendations()
         loadAddons()
+        if (_state.value.settings.traktAccess.isNotBlank()) traktPull()
     }
 
     private var lastMerged: List<Channel> = emptyList()
@@ -735,6 +737,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(watched = next) }
         persistLibrary()
         refreshRecommendations(30_000)
+        if (on) traktPush(next - current)
     }
 
     /** Called often while something plays, so it does nothing when the mark is already there. */
@@ -1095,6 +1098,93 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val b2 = buffered.read()
         buffered.reset()
         return if (b1 == 0x1f && b2 == 0x8b) GZIPInputStream(buffered) else buffered
+    }
+
+    private var traktJob: Job? = null
+
+    private fun traktStatus(text: String) = _state.update { it.copy(traktStatus = text) }
+
+    private fun traktClient(s: AppSettings) = com.streamplus.tv.trakt.TraktClient(http, s.traktClientId.trim(), s.traktClientSecret.trim())
+
+    /** A token that works now, refreshing it when it is about to run out. Null when not connected or the refresh failed. */
+    private suspend fun traktToken(): String? {
+        val s = _state.value.settings
+        if (s.traktAccess.isBlank()) return null
+        if (!com.streamplus.tv.trakt.TraktJson.needsRefresh(s.traktExpiresAt, System.currentTimeMillis())) return s.traktAccess
+        val fresh = runCatching { traktClient(s).refresh(s.traktRefresh) }.getOrNull() ?: return null
+        saveSettings(_state.value.settings.copy(traktAccess = fresh.access, traktRefresh = fresh.refresh, traktExpiresAt = fresh.expiresAtMillis))
+        return fresh.access
+    }
+
+    /** Shows a code to type in at trakt.tv/activate, waits for it to be approved, then pulls the watched list. */
+    fun traktConnect() {
+        val s = _state.value.settings
+        if (s.traktClientId.isBlank() || s.traktClientSecret.isBlank()) {
+            traktStatus("Enter your Trakt client ID and secret above and press Save first")
+            return
+        }
+        traktJob?.cancel()
+        traktJob = viewModelScope.launch {
+            val client = traktClient(s)
+            val code = runCatching { client.deviceCode() }.getOrElse {
+                traktStatus("Couldn't start the Trakt login: ${it.message}")
+                return@launch
+            }
+            traktStatus("On your phone or computer open ${code.verificationUrl} and enter ${code.userCode}")
+            val deadline = System.currentTimeMillis() + code.expiresIn * 1000L
+            var wait = code.interval
+            while (System.currentTimeMillis() < deadline) {
+                delay(wait * 1000L)
+                when (val poll = runCatching { client.poll(code.deviceCode) }.getOrElse { com.streamplus.tv.trakt.Poll.Pending }) {
+                    is com.streamplus.tv.trakt.Poll.Granted -> {
+                        val t = poll.token
+                        saveSettings(_state.value.settings.copy(traktAccess = t.access, traktRefresh = t.refresh, traktExpiresAt = t.expiresAtMillis))
+                        traktStatus("Connected to Trakt")
+                        traktPull()
+                        return@launch
+                    }
+                    com.streamplus.tv.trakt.Poll.SlowDown -> wait += 5
+                    is com.streamplus.tv.trakt.Poll.Failed -> { traktStatus(poll.message); return@launch }
+                    com.streamplus.tv.trakt.Poll.Pending -> Unit
+                }
+            }
+            traktStatus("The code expired. Press Connect to get a new one")
+        }
+    }
+
+    fun traktDisconnect() {
+        traktJob?.cancel()
+        saveSettings(_state.value.settings.copy(traktAccess = "", traktRefresh = "", traktExpiresAt = 0L))
+        traktStatus("Disconnected from Trakt")
+    }
+
+    /** Adds what Trakt says you've watched to the watched list here. Nothing is removed. */
+    fun traktPull() {
+        viewModelScope.launch {
+            val token = traktToken() ?: run { traktStatus("Not connected to Trakt"); return@launch }
+            traktStatus("Getting your watched list from Trakt")
+            val ids = runCatching { traktClient(_state.value.settings).watched(token) }.getOrElse {
+                traktStatus("Couldn't read your Trakt history: ${it.message}")
+                return@launch
+            }
+            val current = _state.value.watched
+            val next = com.streamplus.tv.library.Library.setAllWatched(current.toList(), ids, true).toSet()
+            if (next != current) {
+                _state.update { it.copy(watched = next) }
+                persistLibrary()
+                refreshRecommendations(2_000)
+            }
+            traktStatus("Synced ${ids.size} watched items from Trakt")
+        }
+    }
+
+    private fun traktPush(ids: Collection<String>) {
+        if (_state.value.settings.traktAccess.isBlank()) return
+        viewModelScope.launch {
+            val token = traktToken() ?: return@launch
+            val ok = runCatching { traktClient(_state.value.settings).addToHistory(token, ids) }.getOrDefault(false)
+            if (!ok) traktStatus("Couldn't send to Trakt just now")
+        }
     }
 
     private var recJob: Job? = null
