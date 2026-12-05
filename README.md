@@ -16,9 +16,9 @@ Sportiva ships no channels or streams. You provide your own playlist and addons,
 
 Every push to `main` builds a debug APK in GitHub Actions.
 
-1. Open the repo's **Actions** tab and pick the latest green run, then download the `StreamPlus-debug-apk` artifact.
+1. Open the repo's **Actions** tab and pick the latest green run, then download the `Sportiva-debug-apk` artifact.
 2. Or tag a release (`git tag v0.3.0 && git push --tags`) and the APK is attached to the release page.
-3. Sideload it onto your TV, for example with the Downloader app or `adb install StreamPlus-debug.apk`.
+3. Sideload it onto your TV, for example with the Downloader app or `adb install Sportiva-debug.apk`.
 
 ## Addons
 
