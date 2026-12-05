@@ -33,6 +33,7 @@ import com.streamplus.tv.ui.HomeScreen
 import com.streamplus.tv.ui.LiveTvScreen
 import com.streamplus.tv.ui.Palette
 import com.streamplus.tv.ui.PlayerScreen
+import com.streamplus.tv.ui.RecordingsScreen
 import com.streamplus.tv.ui.Screen
 import com.streamplus.tv.ui.SearchScreen
 import com.streamplus.tv.ui.SettingsScreen
@@ -117,9 +118,15 @@ class MainActivity : ComponentActivity() {
                                     onPlayGame = playGame,
                                     onOpen = { screen = it },
                                 )
+                                Screen.Recordings -> RecordingsScreen(
+                                    state = state,
+                                    onCancel = viewModel::cancelRecording,
+                                    onDelete = viewModel::deleteRecording,
+                                )
                                 Screen.Guide -> GuideScreen(
                                     state = state,
                                     onPlay = { playing = it },
+                                    onRecord = { channel, p -> viewModel.scheduleRecording(channel, p.title, p.start, p.stop) },
                                     onOpenSettings = openSettings,
                                 )
                                 Screen.Sports -> SportsScreen(
