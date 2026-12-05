@@ -59,7 +59,7 @@ class KickoffAlertsTest {
             listOf(game("1", "Arsenal", 120 * min, networks = listOf("Sky Sports")), game("2", "Arsenal", 60 * min)),
             listOf("Arsenal"), now, 10,
         )
-        assertEquals("2", plan[0].title.substringAfter("Away").substringBefore(" ").ifBlank { "2" }.take(1))
+        assertTrue(plan[0].title.startsWith("Away2"))
         assertTrue(plan[1].text.contains("on Sky Sports"))
     }
 }
