@@ -357,6 +357,7 @@ fun SettingsScreen(
                 ToggleRow("Play the next episode automatically", draft.autoplayNext) { draft = draft.copy(autoplayNext = it) }
                 ChoiceRow("Skip intro button jumps", SettingsOptions.skipIntroSeconds, draft.skipIntroSeconds, { if (it == 0) "Off" else "$it s" }) { draft = draft.copy(skipIntroSeconds = it) }
                 ToggleRow("Switch to another link when a stream fails", draft.autoFailover) { draft = draft.copy(autoFailover = it) }
+                ToggleRow("Check backup links first and skip dead ones (can use a connection slot on strict providers)", draft.probeFirst) { draft = draft.copy(probeFirst = it) }
                 ChoiceRow("Give up on a stalled stream after", SettingsOptions.stallSeconds, draft.stallSeconds, { "$it s" }) { draft = draft.copy(stallSeconds = it) }
                 ChoiceRow("Buffer ahead", SettingsOptions.bufferSeconds, draft.bufferSeconds, { "$it s" }) { draft = draft.copy(bufferSeconds = it) }
 
