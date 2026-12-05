@@ -54,7 +54,17 @@ object StreamProbe {
             }
         }
 
-    suspend fun probeAll(http: OkHttpClient, urls: List<String>): List<ProbeResult> = coroutineScope {
-        urls.map { async { probe(http, it) } }.awaitAll()
+    suspend fun probeAll(http: OkHttpClient, urls: List<String>, timeoutMs: Long = 4_000): List<ProbeResult> = coroutineScope {
+        urls.map { async { probe(http, it, timeoutMs) } }.awaitAll()
+    }
+
+    /**
+     * Moves links that failed the check behind the rest, keeping the order they were in otherwise
+     * (which already reflects quality and past reliability). Links that weren't checked stay where they are.
+     */
+    fun reorder(options: List<Channel>, results: List<ProbeResult>): List<Channel> {
+        val failed = results.filterNot { it.ok }.map { it.url }.toSet()
+        if (failed.isEmpty()) return options
+        return options.filter { it.url !in failed } + options.filter { it.url in failed }
     }
 }
