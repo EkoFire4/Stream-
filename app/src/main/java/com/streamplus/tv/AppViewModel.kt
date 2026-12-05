@@ -417,9 +417,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             recomputeMatches()
         }
         if ((new.channelOverrides != old.channelOverrides || new.tidyNames != old.tidyNames) && lastMerged.isNotEmpty()) {
-            val shown = presentChannels(lastMerged, new, System.currentTimeMillis())
-            _state.update { it.copy(channels = shown) }
-            recomputeMatches()
+            viewModelScope.launch(Dispatchers.Default + guard) {
+                val shown = presentChannels(lastMerged, new, System.currentTimeMillis())
+                _state.update { it.copy(channels = shown) }
+                recomputeMatches()
+            }
         }
         if (new.leagues != old.leagues) loadGames()
         if (Playlists.urls(new.playlistUrl, new.extraPlaylists, new.xtreamLogins) !=
@@ -933,10 +935,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } + accounts.map { account ->
                 async(Dispatchers.IO) { runCatching { stalker.channels(account) } }
             }).awaitAll()
-            val merged = Playlists.merge(results.mapNotNull { it.getOrNull() })
             val now = System.currentTimeMillis()
-            if (merged.isNotEmpty()) lastMerged = merged
-            val channels = presentChannels(merged, settings, now)
+            // Merging and tidying tens of thousands of channels is heavy, so it stays off the main thread.
+            val (merged, channels) = withContext(Dispatchers.Default) {
+                val all = Playlists.merge(results.mapNotNull { it.getOrNull() })
+                if (all.isNotEmpty()) lastMerged = all
+                all to presentChannels(all, settings, now)
+            }
             val failed = results.filter { it.isFailure }
             val message = when {
                 failed.size == results.size ->
@@ -1085,7 +1090,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** True when playing [options] should start with a quick check of the first two links. */
     fun shouldProbe(options: List<Channel>): Boolean =
-        _state.value.settings.probeFirst && probeTargets(options).size >= 2
+        _state.value.settings.probeFirst && probeTargets(options).size >= 2 &&
+            streamHealth.status(options.first().url, System.currentTimeMillis()) != StreamHealth.Status.Good
 
     private fun probeTargets(options: List<Channel>) =
         options.filter { it.url.startsWith("http") && !StalkerLink.isStalker(it.url) }.take(2)
@@ -1098,8 +1104,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun probeOrder(options: List<Channel>): List<Channel> {
         val targets = probeTargets(options)
         if (!_state.value.settings.probeFirst || targets.size < 2) return options
-        val results = kotlinx.coroutines.withTimeoutOrNull(3_000) {
-            com.streamplus.tv.iptv.StreamProbe.probeAll(http, targets.map { it.url }, 2_500)
+        val results = kotlinx.coroutines.withTimeoutOrNull(2_000) {
+            com.streamplus.tv.iptv.StreamProbe.probeAll(http, targets.map { it.url }, 1_800)
         } ?: return options
         return com.streamplus.tv.iptv.StreamProbe.reorder(options, results)
     }
