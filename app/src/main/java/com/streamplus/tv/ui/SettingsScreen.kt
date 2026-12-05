@@ -342,6 +342,11 @@ fun SettingsScreen(
                 ChoiceRow("Preferred audio language", SettingsOptions.audioLanguages, draft.audioLanguage, { SettingsOptions.languageName(it) }) { draft = draft.copy(audioLanguage = it) }
                 ChoiceRow("Subtitles", SettingsOptions.subtitleLanguages, draft.subtitleLanguage, { SettingsOptions.languageName(it) }) { draft = draft.copy(subtitleLanguage = it) }
 
+                SectionTitle("Catalogue cards")
+                ChoiceRow("Card size", com.streamplus.tv.data.CardStyles.sizes, draft.cardSize, { com.streamplus.tv.data.CardStyles.sizeLabel(it) }) { draft = draft.copy(cardSize = it) }
+                ChoiceRow("Card shape", com.streamplus.tv.data.CardStyles.shapes, draft.cardShape, { com.streamplus.tv.data.CardStyles.shapeLabel(it) }) { draft = draft.copy(cardShape = it) }
+                ToggleRow("Show titles under cards", draft.cardTitles) { draft = draft.copy(cardTitles = it) }
+
                 SectionTitle("Home screen")
                 ToggleRow("Show the Live and upcoming row", draft.showLiveRow) { draft = draft.copy(showLiveRow = it) }
                 ToggleRow("Show Sports on your channels", draft.showOnYourChannels) { draft = draft.copy(showOnYourChannels = it) }

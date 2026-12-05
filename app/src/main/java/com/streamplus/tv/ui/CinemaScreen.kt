@@ -44,6 +44,9 @@ import com.streamplus.tv.addons.AddonRow
 import com.streamplus.tv.media.Title
 import kotlinx.coroutines.delay
 
+private fun cardSpecOf(state: UiState) =
+    com.streamplus.tv.data.CardStyles.spec(state.settings.cardSize, state.settings.cardShape, state.settings.cardTitles)
+
 @Composable
 fun CinemaScreen(
     state: UiState,
@@ -98,7 +101,7 @@ fun CinemaScreen(
                         Text("Add a TMDB key in Settings for trending lists and automatic trailers.", color = Palette.TextSecondary, fontSize = 15.sp)
                     }
                 }
-                addonCatalogueRows(rows, onOpenAddonItem, onLoadMore, onGenre)
+                addonCatalogueRows(rows, onOpenAddonItem, onLoadMore, onGenre, cardSpecOf(state))
             }
         }
     } else {
@@ -112,9 +115,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.addonCatalogueRows(
     onOpen: (AddonItem) -> Unit,
     onLoadMore: (AddonRow) -> Unit,
     onGenre: (AddonRow, String?) -> Unit,
+    spec: com.streamplus.tv.data.CardSpec,
 ) {
     items(rows.size, key = { "catalogue-${rows[it].key}" }) { index ->
-        CatalogueRow(rows[index], onOpen, onLoadMore, onGenre)
+        CatalogueRow(rows[index], onOpen, onLoadMore, onGenre, spec)
     }
 }
 
@@ -302,7 +306,7 @@ private fun CinemaContent(
             }
             if (catalogues.isNotEmpty()) {
                 item(key = "cataloguesPad") { Spacer(Modifier.height(4.dp)) }
-                addonCatalogueRows(catalogues, onOpenAddonItem, onLoadMore, onGenre)
+                addonCatalogueRows(catalogues, onOpenAddonItem, onLoadMore, onGenre, cardSpecOf(state))
             }
             }
         }

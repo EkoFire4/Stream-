@@ -55,6 +55,9 @@ fun AddonsScreen(
     onLoadMore: (AddonRow) -> Unit = {},
     onGenre: (AddonRow, String?) -> Unit = { _, _ -> },
 ) {
+    val cardSpec = remember(state.settings.cardSize, state.settings.cardShape, state.settings.cardTitles) {
+        com.streamplus.tv.data.CardStyles.spec(state.settings.cardSize, state.settings.cardShape, state.settings.cardTitles)
+    }
     val shelves = remember(state.addonRows, state.library) {
         val mine = if (state.library.isEmpty()) emptyList() else listOf(
             AddonRow("My List", state.library.map(com.streamplus.tv.library.Library::toAddon), key = "my-list"),
@@ -97,7 +100,7 @@ fun AddonsScreen(
                 )
             }
             else -> items(shelves.size, key = { shelves[it].key }) { index ->
-                CatalogueRow(shelves[index], onOpen, onLoadMore, onGenre)
+                CatalogueRow(shelves[index], onOpen, onLoadMore, onGenre, cardSpec)
             }
         }
     }
@@ -110,6 +113,7 @@ internal fun CatalogueRow(
     onOpen: (AddonItem) -> Unit,
     onLoadMore: (AddonRow) -> Unit,
     onGenre: (AddonRow, String?) -> Unit = { _, _ -> },
+    spec: com.streamplus.tv.data.CardSpec = com.streamplus.tv.data.CardStyles.spec("standard", "rounded", true),
 ) {
     Column {
         Spacer(Modifier.height(12.dp))
@@ -134,25 +138,26 @@ internal fun CatalogueRow(
                 if (row.hasMore && i >= row.items.size - 4) {
                     androidx.compose.runtime.LaunchedEffect(row.items.size) { onLoadMore(row) }
                 }
-                PosterCard(row.items[i]) { onOpen(row.items[i]) }
+                PosterCard(row.items[i], spec) { onOpen(row.items[i]) }
             }
         }
     }
 }
 
 @Composable
-internal fun PosterCard(item: AddonItem, onClick: () -> Unit) {
-    Column(Modifier.width(140.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+internal fun PosterCard(item: AddonItem, spec: com.streamplus.tv.data.CardSpec = com.streamplus.tv.data.CardStyles.spec("standard", "rounded", true), onClick: () -> Unit) {
+    Column(Modifier.width(spec.widthDp.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         FocusCard(
             onClick = onClick,
             modifier = Modifier
-                .width(140.dp)
-                .height(210.dp),
-            shape = RoundedCornerShape(12.dp),
+                .width(spec.widthDp.dp)
+                .height(spec.heightDp.dp),
+            shape = RoundedCornerShape(spec.cornerDp.dp),
         ) {
-            if (item.poster != null) {
+            val picture = if (spec.landscape) item.background ?: item.poster else item.poster
+            if (picture != null) {
                 AsyncImage(
-                    model = item.poster,
+                    model = picture,
                     contentDescription = item.name,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
@@ -166,13 +171,15 @@ internal fun PosterCard(item: AddonItem, onClick: () -> Unit) {
                 )
             }
         }
-        Text(
-            item.name,
-            color = Palette.TextSecondary,
-            fontSize = 13.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (spec.showTitle) {
+            Text(
+                item.name,
+                color = Palette.TextSecondary,
+                fontSize = spec.titleSp.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

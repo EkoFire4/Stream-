@@ -40,6 +40,9 @@ data class AppSettings(
     val hideDeadChannels: Boolean = false,
     val mergeDuplicates: Boolean = true,
     val smartGroups: Boolean = true,
+    val cardSize: String = "standard",
+    val cardShape: String = "rounded",
+    val cardTitles: Boolean = true,
     // Language and ratings
     val audioLanguage: String = "",
     val subtitleLanguage: String = "",
@@ -116,6 +119,9 @@ class SettingsStore(context: Context) {
             hideDeadChannels = prefs.getBoolean("hide_dead", defaults.hideDeadChannels),
             mergeDuplicates = prefs.getBoolean("merge_dupes", defaults.mergeDuplicates),
             smartGroups = prefs.getBoolean("smart_groups", defaults.smartGroups),
+            cardSize = prefs.getString("card_size", defaults.cardSize).orEmpty().ifBlank { defaults.cardSize },
+            cardShape = prefs.getString("card_shape", defaults.cardShape).orEmpty().ifBlank { defaults.cardShape },
+            cardTitles = prefs.getBoolean("card_titles", defaults.cardTitles),
             audioLanguage = prefs.getString("audio_lang", "").orEmpty(),
             subtitleLanguage = prefs.getString("subtitle_lang", "").orEmpty(),
             mdblistKey = prefs.getString("mdblist_key", "").orEmpty(),
@@ -156,6 +162,9 @@ class SettingsStore(context: Context) {
             .putBoolean("hide_dead", settings.hideDeadChannels)
             .putBoolean("merge_dupes", settings.mergeDuplicates)
             .putBoolean("smart_groups", settings.smartGroups)
+            .putString("card_size", settings.cardSize)
+            .putString("card_shape", settings.cardShape)
+            .putBoolean("card_titles", settings.cardTitles)
             .putString("audio_lang", settings.audioLanguage)
             .putString("subtitle_lang", settings.subtitleLanguage)
             .putString("mdblist_key", settings.mdblistKey.trim())
