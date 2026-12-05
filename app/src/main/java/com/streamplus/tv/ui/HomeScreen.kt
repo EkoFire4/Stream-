@@ -47,6 +47,7 @@ fun HomeScreen(
     onRefresh: () -> Unit,
     onOpenSettings: () -> Unit,
     onDismissHistory: (String) -> Unit = {},
+    onOpenGuide: () -> Unit = {},
 ) {
     val favorites = state.settings.favoriteTeams
     val firstCard = remember { FocusRequester() }
@@ -84,13 +85,6 @@ fun HomeScreen(
     val slide = spotlights.getOrNull(slideIndex)
     val onNow = remember(state.matches) {
         state.matches.values.flatten().sortedByDescending { it.game.isLive }.take(12)
-    }
-    val groups = remember(state.channels, settings.homeChannelRows) {
-        state.channels
-            .groupBy { it.group ?: "Channels" }
-            .toList()
-            .sortedByDescending { (name, _) -> name.contains("sport", ignoreCase = true) }
-            .take(settings.homeChannelRows)
     }
     val greeting = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
         in 5..11 -> "Good morning"
@@ -203,23 +197,10 @@ fun HomeScreen(
                 }
             }
         } else {
-            items(groups, key = { it.first }) { (name, channels) ->
+            item(key = "guide-hint") {
                 Column {
                     Spacer(Modifier.height(12.dp))
-                    SectionTitle(name)
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(18.dp),
-                        contentPadding = PaddingValues(vertical = 16.dp, horizontal = 4.dp),
-                    ) {
-                        items(channels) { channel ->
-                            ChannelTile(
-                                channel = channel,
-                                now = state.epg?.nowNext(channel, nowMs)?.first,
-                                nowMs = nowMs,
-                                onClick = { onPlay(channel) },
-                            )
-                        }
-                    }
+                    Pill("Open the TV guide", onClick = onOpenGuide)
                 }
             }
         }

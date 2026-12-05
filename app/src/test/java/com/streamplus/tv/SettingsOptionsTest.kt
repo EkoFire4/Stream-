@@ -22,7 +22,6 @@ class SettingsOptionsTest {
         val d = AppSettings()
         assertTrue(d.autoFailover)
         assertEquals(15, d.stallSeconds)
-        assertEquals(3, d.homeChannelRows)
         assertTrue(d.showLiveRow && d.showOnYourChannels)
         assertEquals(0, d.refreshHours)
     }
@@ -32,7 +31,6 @@ class SettingsOptionsTest {
         val d = AppSettings()
         assertTrue(d.stallSeconds in SettingsOptions.stallSeconds)
         assertTrue(d.bufferSeconds in SettingsOptions.bufferSeconds)
-        assertTrue(d.homeChannelRows in SettingsOptions.homeChannelRows)
         assertTrue(d.refreshHours in SettingsOptions.refreshHours)
     }
 
