@@ -104,6 +104,8 @@ object AddonUrls {
 
 private fun JsonElement?.str(): String? = (this as? JsonPrimitive)?.contentOrNull
 
+private val YOUTUBE_ID = Regex("^[A-Za-z0-9_-]{6,16}$")
+
 private fun JsonElement?.strings(): List<String> =
     (this as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList()
 
@@ -187,6 +189,21 @@ class StremioClient(private val http: OkHttpClient) {
             val title = v["title"].str() ?: v["name"].str() ?: "Episode $number"
             Episode(id, season, number, title)
         }?.sortedWith(compareBy({ if (it.season == 0) Int.MAX_VALUE else it.season }, { it.number })).orEmpty()
+    }
+
+    /** YouTube ids the addon lists as trailers for [item], best first. Empty when it lists none. */
+    suspend fun trailerKeys(item: AddonItem): List<String> {
+        val obj = get("${item.addonBase}/meta/${item.type}/${Uri.encode(item.id, ":")}.json")
+        val meta = obj["meta"] as? JsonObject ?: return emptyList()
+        return trailerKeysFrom(meta)
+    }
+
+    internal fun trailerKeysFrom(meta: JsonObject): List<String> {
+        val listed = (meta["trailers"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+        val ordered = listed.filter { it["type"].str() == "Trailer" } + listed.filter { it["type"].str() != "Trailer" }
+        val fromTrailers = ordered.mapNotNull { it["source"].str() ?: it["ytId"].str() }
+        val fromStreams = (meta["trailerStreams"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.get("ytId").str() }
+        return (fromTrailers + fromStreams).filter { YOUTUBE_ID.matches(it) }.distinct()
     }
 
     suspend fun streams(manifest: AddonManifest, type: String, videoId: String): List<AddonStream> {

@@ -47,6 +47,8 @@ import com.streamplus.tv.sports.SportsIntel
 sealed class Spotlight {
     data class Match(val game: Game) : Spotlight()
     data class Film(val title: Title) : Spotlight()
+    /** A title from an imported catalogue (a Stremio addon). */
+    data class Catalogue(val item: com.streamplus.tv.addons.AddonItem) : Spotlight()
 }
 
 object HomeSpotlights {
@@ -60,13 +62,16 @@ object HomeSpotlights {
         trending: List<Title>,
         maxGames: Int = 2,
         maxTitles: Int = 5,
+        catalogue: List<com.streamplus.tv.addons.AddonItem> = emptyList(),
+        maxCatalogue: Int = 3,
     ): List<Spotlight> {
         val liveGames = games.filter { it.isLive }
         val ordered = (liveGames.filter { SportsIntel.isFavorite(it, favorites) } + liveGames)
             .distinctBy { it.key }
             .take(maxGames)
         val titles = trending.filter { it.backdropPath != null }.take(maxTitles)
-        return ordered.map { Spotlight.Match(it) } + titles.map { Spotlight.Film(it) }
+        val picks = catalogue.filter { !it.background.isNullOrBlank() }.distinctBy { it.id }.take(maxCatalogue)
+        return ordered.map { Spotlight.Match(it) } + titles.map { Spotlight.Film(it) } + picks.map { Spotlight.Catalogue(it) }
     }
 }
 
@@ -79,6 +84,7 @@ fun SpotlightBackdrop(
     reduceMotion: Boolean = false,
     trailerSound: Boolean = false,
     onTrailerFailed: () -> Unit = {},
+    onTrailerNote: (String) -> Unit = {},
 ) {
     Box(modifier.fillMaxSize()) {
         Crossfade(
@@ -92,6 +98,12 @@ fun SpotlightBackdrop(
                     url = s.title.backdropUrl,
                     slideKey = s.title.id,
                     pan = SpotlightMotion.panDirection(s.title.id),
+                    still = reduceMotion,
+                )
+                is Spotlight.Catalogue -> PushInImage(
+                    url = s.item.background,
+                    slideKey = s.item.id.hashCode(),
+                    pan = SpotlightMotion.panDirection(s.item.id.hashCode()),
                     still = reduceMotion,
                 )
                 is Spotlight.Match -> {
@@ -139,6 +151,7 @@ fun SpotlightBackdrop(
                 muted = !trailerSound,
                 onPlaying = { playing = true },
                 onFailed = onTrailerFailed,
+                onNote = onTrailerNote,
                 modifier = Modifier
                     .fillMaxWidth()
                     .fillMaxHeight(0.85f)
@@ -231,6 +244,7 @@ fun SpotlightInfo(
     onWatch: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenFilm: (Title) -> Unit = {},
+    onOpenItem: (com.streamplus.tv.addons.AddonItem) -> Unit = {},
     logoUrl: String? = null,
     reduceMotion: Boolean = false,
 ) {
@@ -295,6 +309,28 @@ fun SpotlightInfo(
                 }
                 Reveal(480, reduceMotion) {
                     Pill("Watch now", onClick = { onOpenFilm(t) }, primary = true)
+                }
+            }
+            is Spotlight.Catalogue -> {
+                val item = slide.item
+                Reveal(0, reduceMotion) {
+                    Text("FROM YOUR CATALOGUES", color = Palette.Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                }
+                Reveal(120, reduceMotion) {
+                    Text(item.name, color = Palette.TextPrimary, fontSize = 44.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                Reveal(240, reduceMotion) {
+                    Text(
+                        listOf(item.year, if (item.rating.isNotBlank()) "★ ${item.rating}" else "").filter { it.isNotBlank() }.joinToString("   "),
+                        color = Palette.TextSecondary,
+                        fontSize = 16.sp,
+                    )
+                }
+                Reveal(360, reduceMotion) {
+                    Text(item.description, color = Palette.TextSecondary, fontSize = 16.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                }
+                Reveal(480, reduceMotion) {
+                    Pill("Watch now", onClick = { onOpenItem(item) }, primary = true)
                 }
             }
             null -> {

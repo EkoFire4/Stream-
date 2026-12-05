@@ -547,6 +547,42 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return next
     }
 
+    /**
+     * The best trailer for an item from an imported catalogue: the addon's own list first,
+     * then TMDB when the item has an IMDb number and a TMDB key is active.
+     */
+    suspend fun trailerForItem(item: com.streamplus.tv.addons.AddonItem, skip: Set<String> = emptySet()): String? {
+        val cacheKey = "addon-${item.addonBase}-${item.id}"
+        val cached = trailerCache[cacheKey]
+        val keys = if (cached != null) {
+            cached.split(',').filter { it.isNotEmpty() }
+        } else {
+            val own = runCatching { StremioClient(http).trailerKeys(item) }.getOrDefault(emptyList())
+            val found = own.ifEmpty { tmdbTrailersFor(item) }
+            trailerCache[cacheKey] = found.joinToString(",")
+            found
+        }
+        val next = keys.firstOrNull { it !in skip }
+        when {
+            next != null -> noteTrailer("Found a trailer for ${item.name} from your catalogue, waiting for YouTube to play it")
+            keys.isEmpty() -> noteTrailer("No trailer listed for ${item.name} by its addon or TMDB")
+            else -> noteTrailer("Every trailer for ${item.name} was refused by YouTube (${keys.size} tried)")
+        }
+        return next
+    }
+
+    private suspend fun tmdbTrailersFor(item: com.streamplus.tv.addons.AddonItem): List<String> {
+        val key = _state.value.settings.tmdbActive
+        val imdb = item.id.substringBefore(':')
+        if (key.isBlank() || !imdb.startsWith("tt")) return emptyList()
+        return runCatching {
+            val client = TmdbClient(http, key)
+            val tv = item.type == "series"
+            val id = client.tmdbId(imdb, tv) ?: return@runCatching emptyList<String>()
+            client.trailerKeys(Title(id, item.name, "", null, null, 0.0, item.year, tv))
+        }.getOrDefault(emptyList())
+    }
+
     fun noteTrailer(note: String) {
         _state.update { it.copy(trailerNote = note) }
     }

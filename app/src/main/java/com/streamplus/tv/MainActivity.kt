@@ -331,6 +331,8 @@ class MainActivity : ComponentActivity() {
                                     onOpenGuide = { screen = Screen.LiveTv },
                                     onOpenTitle = openTitle,
                                     trailerFor = viewModel::trailerFor,
+                                    trailerForItem = viewModel::trailerForItem,
+                                    onOpenItem = { detail = it },
                                     logoFor = viewModel::logoFor,
                                     onRetryScores = viewModel::retryScores,
                                     onTrailerNote = viewModel::noteTrailer,

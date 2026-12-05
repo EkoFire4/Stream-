@@ -53,6 +53,8 @@ fun HomeScreen(
     onOpenGuide: () -> Unit = {},
     onOpenTitle: (com.streamplus.tv.media.Title) -> Unit = {},
     trailerFor: suspend (com.streamplus.tv.media.Title, Set<String>) -> String? = { _, _ -> null },
+    trailerForItem: suspend (com.streamplus.tv.addons.AddonItem, Set<String>) -> String? = { _, _ -> null },
+    onOpenItem: (com.streamplus.tv.addons.AddonItem) -> Unit = {},
     logoFor: suspend (com.streamplus.tv.media.Title) -> String? = { null },
     onRetryScores: () -> Unit = {},
     onTrailerNote: (String) -> Unit = {},
@@ -79,8 +81,12 @@ fun HomeScreen(
             state.games
         }
     }
-    val spotlights = remember(homeGames, state.trendingMovies, state.trendingSeries, favorites) {
-        HomeSpotlights.build(homeGames, favorites, state.trendingMovies + state.trendingSeries)
+    // One title with a picture from each of the first few imported catalogue rows.
+    val catalogue = remember(state.addonRows) {
+        state.addonRows.mapNotNull { row -> row.items.firstOrNull { !it.background.isNullOrBlank() } }.take(3)
+    }
+    val spotlights = remember(homeGames, state.trendingMovies, state.trendingSeries, favorites, catalogue) {
+        HomeSpotlights.build(homeGames, favorites, state.trendingMovies + state.trendingSeries, catalogue = catalogue)
     }
     var slideIndex by remember { mutableIntStateOf(0) }
     LaunchedEffect(spotlights) { slideIndex = 0 }
@@ -89,11 +95,15 @@ fun HomeScreen(
     val reduceMotion = settings.reduceMotion
     val film = (slide as? Spotlight.Film)?.title
     // The trailer for the film on screen, if trailers are on and one exists and hasn't failed.
-    var badVideos by remember(film?.id) { mutableStateOf(emptySet<String>()) }
-    val trailerKey by produceState<String?>(null, film?.id, settings.spotlightTrailers, reduceMotion, badVideos) {
+    var badVideos by remember(slide) { mutableStateOf(emptySet<String>()) }
+    val trailerKey by produceState<String?>(null, slide, settings.spotlightTrailers, reduceMotion, badVideos) {
         value = null
-        if (film != null && SpotlightMotion.trailersEnabled(settings.spotlightTrailers, reduceMotion)) {
-            value = trailerFor(film, badVideos)
+        if (SpotlightMotion.trailersEnabled(settings.spotlightTrailers, reduceMotion)) {
+            value = when (val s = slide) {
+                is Spotlight.Film -> trailerFor(s.title, badVideos)
+                is Spotlight.Catalogue -> trailerForItem(s.item, badVideos)
+                else -> null
+            }
         }
     }
     val activeTrailer = trailerKey
@@ -130,6 +140,7 @@ fun HomeScreen(
         reduceMotion = reduceMotion,
         trailerSound = settings.trailerSound,
         onTrailerFailed = { trailerKey?.let { bad -> badVideos = badVideos + bad; onTrailerNote("YouTube would not play $bad in the app, trying the next one") } },
+        onTrailerNote = onTrailerNote,
     )
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -157,6 +168,7 @@ fun HomeScreen(
                         onTv = game != null && state.matches[game.key].orEmpty().isNotEmpty(),
                         onWatch = { game?.let(onPlayGame) },
                         onOpenFilm = onOpenTitle,
+                        onOpenItem = onOpenItem,
                         logoUrl = (s as? Spotlight.Film)?.title?.let { logos["${it.isTv}-${it.id}"] }?.takeIf { it.isNotEmpty() },
                         reduceMotion = reduceMotion,
                         modifier = Modifier.height(230.dp).padding(top = 24.dp),
