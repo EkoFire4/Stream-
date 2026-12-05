@@ -22,6 +22,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,6 +52,8 @@ fun HomeScreen(
     onDismissHistory: (String) -> Unit = {},
     onOpenGuide: () -> Unit = {},
     onOpenTitle: (com.streamplus.tv.media.Title) -> Unit = {},
+    trailerFor: suspend (com.streamplus.tv.media.Title) -> String? = { null },
+    logoFor: suspend (com.streamplus.tv.media.Title) -> String? = { null },
 ) {
     val favorites = state.settings.favoriteTeams
     val firstCard = remember { FocusRequester() }
@@ -76,14 +81,37 @@ fun HomeScreen(
         HomeSpotlights.build(homeGames, favorites, state.trendingMovies + state.trendingSeries)
     }
     var slideIndex by remember { mutableIntStateOf(0) }
-    LaunchedEffect(spotlights) {
-        slideIndex = 0
-        while (spotlights.size > 1) {
-            delay(9_000)
+    LaunchedEffect(spotlights) { slideIndex = 0 }
+    val slide = spotlights.getOrNull(slideIndex)
+
+    val reduceMotion = settings.reduceMotion
+    val film = (slide as? Spotlight.Film)?.title
+    // The trailer for the film on screen, if trailers are on and one exists and hasn't failed.
+    var failedTrailer by remember { mutableStateOf<Int?>(null) }
+    val trailerKey by produceState<String?>(null, film?.id, settings.spotlightTrailers, reduceMotion) {
+        value = null
+        if (film != null && SpotlightMotion.trailersEnabled(settings.spotlightTrailers, reduceMotion)) {
+            value = trailerFor(film)
+        }
+    }
+    val activeTrailer = trailerKey?.takeIf { film != null && failedTrailer != film.id }
+
+    // Move to the next slide after its time; a slide with a trailer stays longer.
+    LaunchedEffect(spotlights, slideIndex, activeTrailer != null) {
+        if (spotlights.size > 1) {
+            delay(SpotlightMotion.dwellMs(activeTrailer != null))
             slideIndex = (slideIndex + 1) % spotlights.size
         }
     }
-    val slide = spotlights.getOrNull(slideIndex)
+
+    // Title logos are fetched ahead for every film slide.
+    val logos = remember { mutableStateMapOf<String, String>() }
+    LaunchedEffect(spotlights) {
+        spotlights.filterIsInstance<Spotlight.Film>().forEach { f ->
+            val key = "${f.title.isTv}-${f.title.id}"
+            if (key !in logos) logos[key] = logoFor(f.title).orEmpty()
+        }
+    }
     val onNow = remember(state.matches) {
         state.matches.values.flatten().sortedByDescending { it.game.isLive }.take(12)
     }
@@ -94,7 +122,12 @@ fun HomeScreen(
     }
 
     Box(Modifier.fillMaxSize()) {
-    SpotlightBackdrop(slide)
+    SpotlightBackdrop(
+        slide = slide,
+        trailerKey = activeTrailer,
+        reduceMotion = reduceMotion,
+        onTrailerFailed = { failedTrailer = film?.id },
+    )
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 48.dp, vertical = 32.dp),
@@ -114,13 +147,15 @@ fun HomeScreen(
         }
         item(key = "hero") {
             Column {
-                Crossfade(targetState = slide, animationSpec = tween(600), label = "spotlightInfo") { s ->
+                Crossfade(targetState = slide, animationSpec = tween(if (reduceMotion) 200 else 600), label = "spotlightInfo") { s ->
                     val game = (s as? Spotlight.Match)?.game
                     SpotlightInfo(
                         slide = s,
                         onTv = game != null && state.matches[game.key].orEmpty().isNotEmpty(),
                         onWatch = { game?.let(onPlayGame) },
                         onOpenFilm = onOpenTitle,
+                        logoUrl = (s as? Spotlight.Film)?.title?.let { logos["${it.isTv}-${it.id}"] }?.takeIf { it.isNotEmpty() },
+                        reduceMotion = reduceMotion,
                         modifier = Modifier.height(230.dp).padding(top = 24.dp),
                     )
                 }

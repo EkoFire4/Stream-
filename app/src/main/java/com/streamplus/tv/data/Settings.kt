@@ -27,6 +27,8 @@ data class AppSettings(
     // Sports
     val hideSpoilers: Boolean = false,
     val homeMyTeamsOnly: Boolean = false,
+    val spotlightTrailers: Boolean = true,
+    val reduceMotion: Boolean = false,
     // Playlists
     val refreshHours: Int = 0,
     val hideDeadChannels: Boolean = false,
@@ -90,6 +92,8 @@ class SettingsStore(context: Context) {
             showOnYourChannels = prefs.getBoolean("show_on_channels", defaults.showOnYourChannels),
             hideSpoilers = prefs.getBoolean("hide_spoilers", defaults.hideSpoilers),
             homeMyTeamsOnly = prefs.getBoolean("home_my_teams", defaults.homeMyTeamsOnly),
+            spotlightTrailers = prefs.getBoolean("spotlight_trailers", defaults.spotlightTrailers),
+            reduceMotion = prefs.getBoolean("reduce_motion", defaults.reduceMotion),
             refreshHours = SettingsOptions.snap(prefs.getInt("refresh_hours", defaults.refreshHours), SettingsOptions.refreshHours),
             hideDeadChannels = prefs.getBoolean("hide_dead", defaults.hideDeadChannels),
             audioLanguage = prefs.getString("audio_lang", "").orEmpty(),
@@ -121,6 +125,8 @@ class SettingsStore(context: Context) {
             .putBoolean("show_on_channels", settings.showOnYourChannels)
             .putBoolean("hide_spoilers", settings.hideSpoilers)
             .putBoolean("home_my_teams", settings.homeMyTeamsOnly)
+            .putBoolean("spotlight_trailers", settings.spotlightTrailers)
+            .putBoolean("reduce_motion", settings.reduceMotion)
             .putInt("refresh_hours", settings.refreshHours)
             .putBoolean("hide_dead", settings.hideDeadChannels)
             .putString("audio_lang", settings.audioLanguage)

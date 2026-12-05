@@ -340,6 +340,8 @@ fun SettingsScreen(
                 SectionTitle("Home screen")
                 ToggleRow("Show the Live and upcoming row", draft.showLiveRow) { draft = draft.copy(showLiveRow = it) }
                 ToggleRow("Show Sports on your channels", draft.showOnYourChannels) { draft = draft.copy(showOnYourChannels = it) }
+                ToggleRow("Play a trailer behind the spotlight", draft.spotlightTrailers) { draft = draft.copy(spotlightTrailers = it) }
+                ToggleRow("Reduce motion (no zoom, fades or trailers)", draft.reduceMotion) { draft = draft.copy(reduceMotion = it) }
 
                 SectionTitle("Sports options")
                 ToggleRow("Hide scores on cards (no spoilers)", draft.hideSpoilers) { draft = draft.copy(hideSpoilers = it) }
