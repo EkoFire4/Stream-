@@ -331,6 +331,8 @@ fun SettingsScreen(
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 SectionTitle("Playback")
                 ToggleRow("Restart a stream by itself when it drops", draft.autoRestart) { draft = draft.copy(autoRestart = it) }
+                ToggleRow("Play the next episode automatically", draft.autoplayNext) { draft = draft.copy(autoplayNext = it) }
+                ChoiceRow("Skip intro button jumps", SettingsOptions.skipIntroSeconds, draft.skipIntroSeconds, { if (it == 0) "Off" else "$it s" }) { draft = draft.copy(skipIntroSeconds = it) }
                 ToggleRow("Switch to another link when a stream fails", draft.autoFailover) { draft = draft.copy(autoFailover = it) }
                 ChoiceRow("Give up on a stalled stream after", SettingsOptions.stallSeconds, draft.stallSeconds, { "$it s" }) { draft = draft.copy(stallSeconds = it) }
                 ChoiceRow("Buffer ahead", SettingsOptions.bufferSeconds, draft.bufferSeconds, { "$it s" }) { draft = draft.copy(bufferSeconds = it) }

@@ -19,6 +19,8 @@ data class AppSettings(
     // Playback
     val autoFailover: Boolean = true,
     val autoRestart: Boolean = true,
+    val autoplayNext: Boolean = true,
+    val skipIntroSeconds: Int = 85,
     val stallSeconds: Int = 15,
     val bufferSeconds: Int = 30,
     // Home screen
@@ -46,6 +48,7 @@ object SettingsOptions {
     val bufferSeconds = listOf(15, 30, 60)
     val refreshHours = listOf(0, 6, 12, 24)
     val alertLeadMinutes = listOf(5, 10, 30, 60)
+    val skipIntroSeconds = listOf(0, 60, 85, 120)
     val audioLanguages = listOf("", "en", "es", "fr", "de", "it", "pt")
     val subtitleLanguages = listOf("", "off", "en", "es", "fr", "de", "it", "pt")
 
@@ -89,6 +92,8 @@ class SettingsStore(context: Context) {
             plugins = prefs.getString("plugins", "").orEmpty().lines().filter { it.isNotBlank() },
             autoFailover = prefs.getBoolean("auto_failover", defaults.autoFailover),
             autoRestart = prefs.getBoolean("auto_restart", defaults.autoRestart),
+            autoplayNext = prefs.getBoolean("autoplay_next", defaults.autoplayNext),
+            skipIntroSeconds = SettingsOptions.snap(prefs.getInt("skip_intro", defaults.skipIntroSeconds), SettingsOptions.skipIntroSeconds),
             stallSeconds = SettingsOptions.snap(prefs.getInt("stall_seconds", defaults.stallSeconds), SettingsOptions.stallSeconds),
             bufferSeconds = SettingsOptions.snap(prefs.getInt("buffer_seconds", defaults.bufferSeconds), SettingsOptions.bufferSeconds),
             showLiveRow = prefs.getBoolean("show_live_row", defaults.showLiveRow),
@@ -124,6 +129,8 @@ class SettingsStore(context: Context) {
             .putString("plugins", settings.plugins.joinToString("\n"))
             .putBoolean("auto_failover", settings.autoFailover)
             .putBoolean("auto_restart", settings.autoRestart)
+            .putBoolean("autoplay_next", settings.autoplayNext)
+            .putInt("skip_intro", settings.skipIntroSeconds)
             .putInt("stall_seconds", settings.stallSeconds)
             .putInt("buffer_seconds", settings.bufferSeconds)
             .putBoolean("show_live_row", settings.showLiveRow)

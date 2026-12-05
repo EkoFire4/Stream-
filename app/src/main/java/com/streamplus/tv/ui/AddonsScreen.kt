@@ -40,6 +40,8 @@ import com.streamplus.tv.UiState
 import com.streamplus.tv.addons.AddonItem
 import com.streamplus.tv.addons.Episode
 import com.streamplus.tv.addons.StreamGroups
+import com.streamplus.tv.playback.PlayExtras
+import com.streamplus.tv.playback.UpNexts
 import com.streamplus.tv.addons.StreamResult
 import com.streamplus.tv.iptv.Channel
 
@@ -142,7 +144,7 @@ fun AddonDetailScreen(
     item: AddonItem,
     loadEpisodes: suspend (AddonItem) -> List<Episode>,
     loadStreams: suspend (AddonItem, String) -> StreamResult,
-    onPlay: (Channel, List<Channel>) -> Unit,
+    onPlay: (Channel, List<Channel>, PlayExtras) -> Unit,
     onBack: () -> Unit,
     loadRatings: suspend (AddonItem) -> String = { "" },
 ) {
@@ -357,9 +359,18 @@ fun AddonDetailScreen(
                                             logo = item.poster,
                                             live = false,
                                         )
+                                        val episode = chosen
                                         onPlay(
                                             asChannel(url),
                                             playable.mapNotNull { it.url }.filter { it != url }.map(::asChannel),
+                                            PlayExtras(
+                                                upNext = if (episode != null) {
+                                                    UpNexts.upNextFor(item, episodes.orEmpty(), episode, stream.source, loadStreams)
+                                                } else {
+                                                    null
+                                                },
+                                                episode = episode != null,
+                                            ),
                                         )
                                     },
                                     modifier = Modifier.fillMaxWidth(),

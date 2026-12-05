@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
                 val state by viewModel.state.collectAsStateWithLifecycle()
                 var playing by remember { mutableStateOf<Channel?>(null) }
                 var playingAlternates by remember { mutableStateOf<List<Channel>>(emptyList()) }
+                var playingExtras by remember { mutableStateOf(com.streamplus.tv.playback.PlayExtras()) }
                 var detail by remember { mutableStateOf<AddonItem?>(null) }
                 var screen by rememberSaveable { mutableStateOf(Screen.Home) }
                 var matchGame by remember { mutableStateOf<Game?>(null) }
@@ -88,7 +89,15 @@ class MainActivity : ComponentActivity() {
                     }
                     PlayerScreen(
                         channel = channel,
-                        onBack = { playing = null; playingAlternates = emptyList() },
+                        onBack = { playing = null; playingAlternates = emptyList(); playingExtras = com.streamplus.tv.playback.PlayExtras() },
+                        extras = playingExtras,
+                        onPlayNext = { next ->
+                            playingAlternates = next.alternates
+                            playingExtras = next.extras
+                            playing = next.channel
+                        },
+                        autoplayNext = state.settings.autoplayNext,
+                        skipIntroSeconds = state.settings.skipIntroSeconds,
                         candidates = candidates,
                         onLinkResult = viewModel::reportLink,
                         resolve = viewModel::resolveStream,
@@ -107,7 +116,7 @@ class MainActivity : ComponentActivity() {
                         loadEpisodes = viewModel::episodesFor,
                         loadStreams = viewModel::streamsFor,
                         loadRatings = viewModel::ratingsFor,
-                        onPlay = { chosen, alternates -> playingAlternates = alternates; playing = chosen },
+                        onPlay = { chosen, alternates, extras -> playingAlternates = alternates; playingExtras = extras; playing = chosen },
                         onBack = { detail = null },
                     )
                 } else {
