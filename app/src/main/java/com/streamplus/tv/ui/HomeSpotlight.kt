@@ -1,6 +1,10 @@
 package com.streamplus.tv.ui
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -12,12 +16,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,12 +75,27 @@ fun SpotlightBackdrop(slide: Spotlight?, modifier: Modifier = Modifier) {
             label = "spotlight",
         ) { s ->
             when (s) {
-                is Spotlight.Film -> AsyncImage(
-                    model = s.title.backdropUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                is Spotlight.Film -> {
+                    // A slow push-in, so a still picture feels like film.
+                    val drift = rememberInfiniteTransition(label = "drift")
+                    val zoom by drift.animateFloat(
+                        initialValue = 1f,
+                        targetValue = 1.08f,
+                        animationSpec = infiniteRepeatable(tween(14_000, easing = LinearEasing), RepeatMode.Reverse),
+                        label = "zoom",
+                    )
+                    AsyncImage(
+                        model = s.title.backdropUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = zoom
+                                scaleY = zoom
+                            },
+                    )
+                }
                 is Spotlight.Match -> {
                     val away = Color(s.game.awayColor ?: 0xFF2A3447)
                     val home = Color(s.game.homeColor ?: 0xFF3A2F1A)
@@ -145,6 +168,22 @@ fun SpotlightInfo(slide: Spotlight?, onTv: Boolean, onWatch: () -> Unit, modifie
                 Text("Welcome to Sportiva", color = Palette.TextPrimary, fontSize = 40.sp, fontWeight = FontWeight.Bold)
                 Text("Live scores and your channels, together.", color = Palette.TextSecondary, fontSize = 18.sp)
             }
+        }
+    }
+}
+
+/** Small progress dots under the spotlight text: the current slide is a longer gold bar. */
+@Composable
+fun SlideDots(count: Int, index: Int, modifier: Modifier = Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        repeat(count) { i ->
+            val active = i == index
+            Box(
+                Modifier
+                    .height(6.dp)
+                    .width(if (active) 28.dp else 6.dp)
+                    .background(if (active) Palette.Gold else Palette.Border, CircleShape),
+            )
         }
     }
 }
